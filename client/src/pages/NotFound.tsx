@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-import { Button, Card, EmptyState } from '../components/ui';
+import { Card, EmptyState, buttonClass } from '../components/ui';
 
 export function NotFoundPage() {
   return (
@@ -10,8 +10,8 @@ export function NotFoundPage() {
           title="Page not found"
           description="That address does not match anything in RenewRadar. Check the link, or go back to the dashboard."
           action={
-            <Link to="/">
-              <Button variant="primary">Go to RenewRadar</Button>
+            <Link to="/" className={buttonClass('primary')}>
+              Go to RenewRadar
             </Link>
           }
         />

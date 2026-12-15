@@ -18,7 +18,11 @@ import {
   Input,
   PageHeader,
   Select,
+  Skeleton,
+  TableSkeleton,
 } from '../components/ui';
+import { ConfirmDialog } from '../components/Modal';
+import { useToast } from '../components/Toast';
 
 interface OrganizationResponse {
   organization: {
@@ -64,6 +68,7 @@ interface AuditEntry {
 export function SettingsPage() {
   const { activeOrganizationId, permissions, signOut, user } = useSession();
   const queryClient = useQueryClient();
+  const toast = useToast();
 
   const canManageSettings = permissions.includes('settings.manage');
   const canManageMembers = permissions.includes('member.manage');
@@ -76,6 +81,7 @@ export function SettingsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [memberToRemove, setMemberToRemove] = useState<Member | null>(null);
 
   const organization = useQuery({
     queryKey: ['renewradar', activeOrganizationId, 'organization'],
@@ -159,13 +165,41 @@ export function SettingsPage() {
   const changeRole = useMutation({
     mutationFn: ({ memberId, nextRole }: { memberId: string; nextRole: string }) =>
       api.patch(`/${activeOrganizationId}/members/${memberId}`, { role: nextRole }),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      toast.success('Member role updated.');
+      invalidate();
+    },
+    onError: (cause) => {
+      toast.error(cause instanceof ApiError ? cause.message : 'Could not change the role.');
+    },
   });
 
   const removeMember = useMutation({
     mutationFn: (memberId: string) => api.del(`/${activeOrganizationId}/members/${memberId}`),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      toast.success('Member removed from the workspace.');
+      setMemberToRemove(null);
+      invalidate();
+    },
+    onError: (cause) => {
+      toast.error(cause instanceof ApiError ? cause.message : 'Could not remove the member.');
+    },
   });
+
+  if (organization.isLoading) {
+    return (
+      <>
+        <PageHeader title="Settings" />
+        <Card>
+          <div className="space-y-3" role="status" aria-label="Loading workspace settings">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-10 w-full max-w-md" />
+            <Skeleton className="h-10 w-full max-w-sm" />
+          </div>
+        </Card>
+      </>
+    );
+  }
 
   if (organization.isError) {
     return (
@@ -183,10 +217,10 @@ export function SettingsPage() {
       <PageHeader title="Settings" description="Workspace, reminders, team and audit trail." />
 
       {error ? (
-        <p role="alert" className="mb-4 text-[13px] text-[color:var(--color-danger)]">{error}</p>
+        <p role="alert" className="mb-4 text-body-sm text-danger">{error}</p>
       ) : null}
       {notice ? (
-        <p role="status" className="mb-4 text-[13px] text-[color:var(--color-success)]">{notice}</p>
+        <p role="status" className="mb-4 text-body-sm text-success">{notice}</p>
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -210,7 +244,7 @@ export function SettingsPage() {
                 />
               )}
             </Field>
-            <dl className="grid gap-2 text-[13px] sm:grid-cols-2">
+            <dl className="grid gap-2 text-body-sm sm:grid-cols-2">
               <div>
                 <dt className="text-ink-muted">Base currency</dt>
                 <dd className="text-ink">{organization.data?.organization.baseCurrency}</dd>
@@ -231,7 +265,7 @@ export function SettingsPage() {
             {canManageSettings ? (
               <Button type="submit" variant="primary" loading={saveOrganization.isPending}>Save</Button>
             ) : (
-              <p className="text-[13px] text-ink-muted">Your role cannot change workspace settings.</p>
+              <p className="text-body-sm text-ink-muted">Your role cannot change workspace settings.</p>
             )}
           </form>
         </Card>
@@ -260,7 +294,7 @@ export function SettingsPage() {
                 />
               )}
             </Field>
-            <label className="flex items-center gap-2 text-[13px] text-ink">
+            <label className="flex items-center gap-2 text-body-sm text-ink">
               <input
                 type="checkbox"
                 disabled={!canManageSettings}
@@ -271,7 +305,7 @@ export function SettingsPage() {
               />
               Pause all reminders
             </label>
-            <dl className="space-y-1.5 text-[13px]">
+            <dl className="space-y-1.5 text-body-sm">
               <div className="flex justify-between gap-3">
                 <dt className="text-ink-muted">Quiet hours</dt>
                 <dd className="tabular text-ink">
@@ -329,28 +363,28 @@ export function SettingsPage() {
             </Field>
             <Button type="submit" variant="primary" loading={invite.isPending}>Send invitation</Button>
             {inviteUrl ? (
-              <p className="w-full break-all rounded-lg border border-line bg-surface-sunken p-3 text-xs text-ink-muted">
+              <p className="w-full break-all rounded-lg border border-line bg-surface-sunken p-3 text-meta text-ink-muted">
                 Share this link directly; it is shown once. {inviteUrl}
               </p>
             ) : null}
           </form>
         ) : (
-          <p className="text-[13px] text-ink-muted">Your role cannot invite teammates.</p>
+          <p className="text-body-sm text-ink-muted">Your role cannot invite teammates.</p>
         )}
       </Card>
 
       <Card className="mt-4" title="Team">
         {members.isLoading ? (
-          <p className="text-[13px] text-ink-muted">Loading…</p>
+          <TableSkeleton rows={3} columns={4} />
         ) : members.isError ? (
           <ErrorState message="Could not load members." onRetry={() => void members.refetch()} />
         ) : (members.data?.members ?? []).length === 0 ? (
           <EmptyState title="No members" description="This workspace has no members." />
         ) : (
-          <table className="w-full text-left text-[13px]">
+          <div className="overflow-x-auto"><table className="w-full text-left text-body-sm">
             <caption className="sr-only">Workspace members</caption>
             <thead>
-              <tr className="border-b border-line text-xs text-ink-muted uppercase">
+              <tr className="border-b border-line text-meta text-ink-muted uppercase">
                 <th scope="col" className="py-2 font-semibold">Member</th>
                 <th scope="col" className="py-2 font-semibold">Role</th>
                 <th scope="col" className="py-2 font-semibold">Status</th>
@@ -363,7 +397,7 @@ export function SettingsPage() {
                 <tr key={member.id} className="border-b border-line last:border-0">
                   <td className="py-2">
                     <span className="block text-ink">{member.displayName ?? member.email}</span>
-                    <span className="block text-xs text-ink-muted">{member.email}</span>
+                    <span className="block text-meta text-ink-muted">{member.email}</span>
                   </td>
                   <td className="py-2">
                     {canManageMembers && member.role !== 'owner' ? (
@@ -383,8 +417,12 @@ export function SettingsPage() {
                   <td className="tabular py-2">{formatDateTime(member.joinedAt)}</td>
                   <td className="py-2 text-right">
                     {canManageMembers && member.role !== 'owner' ? (
-                      <Button size="sm" variant="ghost" loading={removeMember.isPending}
-                        onClick={() => removeMember.mutate(member.id)}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={removeMember.isPending && removeMember.variables === member.id}
+                        onClick={() => setMemberToRemove(member)}
+                      >
                         Remove
                       </Button>
                     ) : null}
@@ -392,13 +430,15 @@ export function SettingsPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Card>
 
       {permissions.includes('audit.view') ? (
         <Card className="mt-4" title="Audit trail" description="Every change, with who made it.">
-          {audit.isError ? (
+          {audit.isLoading ? (
+            <TableSkeleton rows={3} columns={3} />
+          ) : audit.isError ? (
             <ErrorState message="Could not load the audit trail." onRetry={() => void audit.refetch()} />
           ) : (audit.data?.entries ?? []).length === 0 ? (
             <EmptyState title="Nothing recorded yet" description="The audit trail is empty." />
@@ -407,12 +447,12 @@ export function SettingsPage() {
               {(audit.data?.entries ?? []).map((entry) => (
                 <li key={entry.id} className="flex items-baseline justify-between gap-3 py-2">
                   <span className="min-w-0">
-                    <span className="block text-[13px] text-ink">{entry.action.replace(/[._]/g, ' ')}</span>
-                    <span className="block text-xs text-ink-muted">
+                    <span className="block text-body-sm text-ink">{entry.action.replace(/[._]/g, ' ')}</span>
+                    <span className="block text-meta text-ink-muted">
                       {entry.actorEmail ?? 'system'}{entry.entityType ? ` · ${entry.entityType}` : ''}
                     </span>
                   </span>
-                  <span className="tabular shrink-0 text-xs text-ink-subtle">
+                  <span className="tabular shrink-0 text-meta text-ink-subtle">
                     {formatDateTime(entry.createdAt)}
                   </span>
                 </li>
@@ -423,16 +463,32 @@ export function SettingsPage() {
       ) : null}
 
       <Card className="mt-4" title="Your account">
-        <p className="text-[13px] text-ink-muted">
+        <p className="text-body-sm text-ink-muted">
           Signed in as {user?.email}. RenewRadar stores no payment card details; a payment
           method is only ever a label you choose.
         </p>
         <Button className="mt-3" variant="secondary" onClick={() => void signOut()}>Sign out</Button>
       </Card>
 
-      <p className="mt-4 text-xs text-ink-subtle">
+      <p className="mt-4 text-meta text-ink-subtle">
         Roles: {ROLES.map((value) => ROLE_LABELS[value]).join(', ')}.
       </p>
+
+      <ConfirmDialog
+        open={memberToRemove !== null}
+        onClose={() => setMemberToRemove(null)}
+        title="Remove this member?"
+        summary={
+          <>
+            <strong>{memberToRemove?.displayName ?? memberToRemove?.email}</strong> loses access to
+            this workspace immediately. Their recorded history stays intact.
+          </>
+        }
+        confirmLabel="Remove member"
+        onConfirm={() => {
+          if (memberToRemove) removeMember.mutate(memberToRemove.id);
+        }}
+      />
     </>
   );
 }

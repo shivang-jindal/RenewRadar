@@ -16,6 +16,7 @@ import {
 } from '@renewradar/shared';
 
 import { api, ApiError } from '../lib/api';
+import { formatMoney } from '../lib/format';
 import { usePermission, useSession } from '../lib/session';
 import {
   Button,
@@ -38,6 +39,7 @@ export function ImportsPage() {
 
   const [filename, setFilename] = useState('');
   const [csv, setCsv] = useState('');
+  const [fileError, setFileError] = useState<string | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [choices, setChoices] = useState<Record<number, ImportDuplicateChoice>>({});
 
@@ -76,9 +78,10 @@ export function ImportsPage() {
 
   function readFile(file: File) {
     if (file.size > 2 * 1024 * 1024) {
-      window.alert('That file is larger than the 2 MB limit.');
+      setFileError('That file is larger than the 2 MB limit. Split it, or paste the rows instead.');
       return;
     }
+    setFileError(null);
     setFilename(file.name);
     const reader = new FileReader();
     reader.onload = () => setCsv(String(reader.result ?? ''));
@@ -90,7 +93,7 @@ export function ImportsPage() {
       <>
         <PageHeader title="CSV import" />
         <Card>
-          <p className="text-[13px] text-ink-muted">
+          <p className="text-body-sm text-ink-muted">
             Your role does not allow importing subscriptions.
           </p>
         </Card>
@@ -117,13 +120,15 @@ export function ImportsPage() {
               runPreview.mutate();
             }}
           >
-            <Field label="CSV file" hint="Up to 2 MB.">
-              {({ id }) => (
+            <Field label="CSV file" hint="Up to 2 MB." error={fileError ?? undefined}>
+              {({ id, describedBy, invalid }) => (
                 <input
                   id={id}
                   type="file"
                   accept=".csv,text/csv"
-                  className="block w-full text-[13px]"
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid || undefined}
+                  className="block w-full text-body-sm text-ink file:mr-3 file:rounded-lg file:border file:border-line-strong file:bg-surface-raised file:px-3 file:py-1.5 file:text-body-sm file:font-medium file:text-ink hover:file:bg-surface-sunken"
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     if (file) readFile(file);
@@ -139,12 +144,15 @@ export function ImportsPage() {
                   spellCheck={false}
                   placeholder={TEMPLATE}
                   value={csv}
-                  onChange={(event) => setCsv(event.target.value)}
+                  onChange={(event) => {
+                    setCsv(event.target.value);
+                    setFileError(null);
+                  }}
                 />
               )}
             </Field>
             {runPreview.error instanceof ApiError ? (
-              <p role="alert" className="text-[13px] text-[color:var(--color-danger)]">
+              <p role="alert" className="text-body-sm text-danger">
                 {runPreview.error.message}
               </p>
             ) : null}
@@ -165,8 +173,8 @@ export function ImportsPage() {
               </div>
               {result.errors.length > 0 ? (
                 <div className="mt-3">
-                  <p className="mb-1 text-[13px] font-medium text-ink">Rows that failed</p>
-                  <ul className="list-disc pl-5 text-[13px] text-ink-muted">
+                  <p className="mb-1 text-body-sm font-medium text-ink">Rows that failed</p>
+                  <ul className="list-disc pl-5 text-body-sm text-ink-muted">
                     {result.errors.slice(0, 20).map((error) => (
                       <li key={`${error.rowNumber}-${error.code}`}>
                         Row {error.rowNumber}: {error.message}
@@ -181,6 +189,20 @@ export function ImportsPage() {
                 onClick={() => navigate(`/${activeOrganizationId}/subscriptions`)}
               >
                 View subscriptions
+              </Button>
+              <Button
+                className="mt-3 ml-2"
+                variant="ghost"
+                onClick={() => {
+                  commit.reset();
+                  runPreview.reset();
+                  setPreview(null);
+                  setChoices({});
+                  setCsv('');
+                  setFilename('');
+                }}
+              >
+                Start another import
               </Button>
             </Card>
           ) : null}
@@ -205,7 +227,7 @@ export function ImportsPage() {
                 </div>
 
                 {preview.duplicateRows > 0 ? (
-                  <p className="mt-3 rounded-lg border border-line bg-surface-sunken px-3 py-2 text-[13px] text-ink-muted">
+                  <p className="mt-3 rounded-lg border border-line bg-surface-sunken px-3 py-2 text-body-sm text-ink-muted">
                     {preview.duplicateRows} row(s) look like subscriptions you already have.
                     Each defaults to <strong>skip</strong>, so re-running this import will not
                     overwrite anything unless you choose to.
@@ -221,8 +243,13 @@ export function ImportsPage() {
                   >
                     Import {preview.validRows} row{preview.validRows === 1 ? '' : 's'}
                   </Button>
+                  {preview.validRows === 0 ? (
+                    <p className="mt-2 text-body-sm text-ink-muted">
+                      Nothing in this file can be imported. Fix the rows listed below and preview again.
+                    </p>
+                  ) : null}
                   {commit.error instanceof ApiError ? (
-                    <p role="alert" className="mt-2 text-[13px] text-[color:var(--color-danger)]">
+                    <p role="alert" className="mt-2 text-body-sm text-danger">
                       {commit.error.message}
                     </p>
                   ) : null}
@@ -233,10 +260,10 @@ export function ImportsPage() {
                 {preview.rows.length === 0 ? (
                   <EmptyState title="No rows" description="Nothing in this file can be imported." />
                 ) : (
-                  <table className="w-full text-left text-[13px]">
+                  <div className="overflow-x-auto"><table className="w-full text-left text-body-sm">
                     <caption className="sr-only">Preview of rows to import</caption>
                     <thead>
-                      <tr className="border-b border-line text-xs text-ink-muted uppercase">
+                      <tr className="border-b border-line text-meta text-ink-muted uppercase">
                         <th scope="col" className="py-2 font-semibold">Row</th>
                         <th scope="col" className="py-2 font-semibold">Subscription</th>
                         <th scope="col" className="py-2 font-semibold">Problems</th>
@@ -251,9 +278,8 @@ export function ImportsPage() {
                             {row.normalized ? (
                               <>
                                 <span className="block text-ink">{row.normalized.name}</span>
-                                <span className="block text-xs text-ink-muted">
-                                  {row.normalized.vendorName} · {(row.normalized.amountMinor / 100).toFixed(2)}{' '}
-                                  {row.normalized.currency} · renews {row.normalized.nextRenewalDate ?? '—'}
+                                <span className="block text-meta text-ink-muted">
+                                  {row.normalized.vendorName} · {formatMoney(row.normalized.amountMinor, row.normalized.currency)} · renews {row.normalized.nextRenewalDate ?? '—'}
                                 </span>
                               </>
                             ) : (
@@ -266,7 +292,7 @@ export function ImportsPage() {
                             ) : (
                               <ul className="space-y-0.5">
                                 {row.errors.map((problem) => (
-                                  <li key={problem.code} className="text-[color:var(--color-danger)]">
+                                  <li key={problem.code} className="text-danger">
                                     {problem.message}
                                   </li>
                                 ))}
@@ -279,7 +305,7 @@ export function ImportsPage() {
                           <td className="py-2">
                             {row.duplicateOf ? (
                               <>
-                                <p className="mb-1 text-xs text-ink-muted">
+                                <p className="mb-1 text-meta text-ink-muted">
                                   Matches “{row.duplicateOf.name}” ({row.duplicateOf.reason})
                                 </p>
                                 <Select
@@ -304,7 +330,7 @@ export function ImportsPage() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 )}
               </Card>
             </>

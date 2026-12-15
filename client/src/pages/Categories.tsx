@@ -18,6 +18,7 @@ import {
   PageHeader,
   Select,
 } from '../components/ui';
+import { useToast } from '../components/Toast';
 
 const COLOR_TOKENS = ['slate', 'blue', 'green', 'amber', 'red', 'purple', 'teal', 'pink'] as const;
 
@@ -25,10 +26,12 @@ export function CategoriesPage() {
   const { activeOrganizationId } = useSession();
   const queryClient = useQueryClient();
   const canManage = usePermission('category.manage');
+  const toast = useToast();
 
   const [name, setName] = useState('');
   const [colorToken, setColorToken] = useState<string>('slate');
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
 
   const categories = useQuery({
     queryKey: ['renewradar', activeOrganizationId, 'categories'],
@@ -41,7 +44,9 @@ export function CategoriesPage() {
       api.post(`/${activeOrganizationId}/categories`, { name: name.trim(), colorToken }),
     onSuccess: () => {
       setError(null);
+      setNameError(null);
       setName('');
+      toast.success('Category added.');
       void queryClient.invalidateQueries({ queryKey: ['renewradar', activeOrganizationId] });
     },
     onError: (cause) => {
@@ -57,7 +62,7 @@ export function CategoriesPage() {
       />
 
       {error ? (
-        <p role="alert" className="mb-4 text-[13px] text-[color:var(--color-danger)]">{error}</p>
+        <p role="alert" className="mb-4 text-body-sm text-danger">{error}</p>
       ) : null}
 
       {categories.isError ? (
@@ -74,10 +79,10 @@ export function CategoriesPage() {
 
       {categories.data && categories.data.length > 0 ? (
         <Card>
-          <table className="w-full text-left text-[13px]">
+          <div className="overflow-x-auto"><table className="w-full text-left text-body-sm">
             <caption className="sr-only">Categories and their monthly spend</caption>
             <thead>
-              <tr className="border-b border-line text-xs text-ink-muted uppercase">
+              <tr className="border-b border-line text-meta text-ink-muted uppercase">
                 <th scope="col" className="py-2 font-semibold">Category</th>
                 <th scope="col" className="py-2 text-right font-semibold">Subscriptions</th>
                 <th scope="col" className="py-2 font-semibold">Monthly spend</th>
@@ -103,7 +108,7 @@ export function CategoriesPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Card>
       ) : null}
 
@@ -114,13 +119,26 @@ export function CategoriesPage() {
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
+              if (!name.trim()) {
+                setNameError('Enter a category name.');
+                return;
+              }
               create.mutate();
             }}
           >
             <div className="min-w-56 flex-1">
-              <Field label="Name" required>
-                {({ id }) => (
-                  <Input id={id} value={name} onChange={(event) => setName(event.target.value)} required />
+              <Field label="Name" required error={nameError ?? undefined}>
+                {({ id, invalid }) => (
+                  <Input
+                    id={id}
+                    value={name}
+                    invalid={invalid}
+                    onChange={(event) => {
+                      setName(event.target.value);
+                      setNameError(null);
+                    }}
+                    required
+                  />
                 )}
               </Field>
             </div>

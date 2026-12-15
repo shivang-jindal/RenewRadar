@@ -14,7 +14,7 @@ import {
 } from '@renewradar/shared';
 
 import { api, apiDownload, ApiError } from '../lib/api';
-import { addDaysIso, formatMoney } from '../lib/format';
+import { addDaysIso, formatDate, formatMoney } from '../lib/format';
 import { usePermission, useSession } from '../lib/session';
 import {
   Button,
@@ -25,7 +25,9 @@ import {
   Input,
   PageHeader,
   Select,
+  Skeleton,
 } from '../components/ui';
+import { useToast } from '../components/Toast';
 
 function firstOfMonth(date: string): string {
   return `${date.slice(0, 7)}-01`;
@@ -45,6 +47,7 @@ function addMonths(isoDate: string, months: number): string {
 export function CalendarPage() {
   const { activeOrganizationId } = useSession();
   const canExport = usePermission('report.export');
+  const toast = useToast();
 
   const today = new Date().toISOString().slice(0, 10);
   const [from, setFrom] = useState(firstOfMonth(today));
@@ -54,6 +57,7 @@ export function CalendarPage() {
   const [eventType, setEventType] = useState('all');
   const [showEmptyDays, setShowEmptyDays] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const rangeInvalid = Boolean(from && to && from > to);
 
   const categories = useQuery({
     queryKey: ['renewradar', activeOrganizationId, 'categories'],
@@ -73,7 +77,7 @@ export function CalendarPage() {
           ...(categoryId ? { categoryId } : {}),
         })}`,
       ),
-    enabled: Boolean(activeOrganizationId && from && to),
+    enabled: Boolean(activeOrganizationId && from && to && !rangeInvalid),
   });
 
   const byDate = useMemo(() => {
@@ -120,6 +124,7 @@ export function CalendarPage() {
                     `/${activeOrganizationId}/calendar/events.ics?${new URLSearchParams({ from, to })}`,
                     'renewradar-renewals.ics',
                   );
+                  toast.success('Calendar file downloaded.');
                 } catch (error) {
                   setExportError(error instanceof ApiError ? error.message : 'Export failed.');
                 }
@@ -166,7 +171,7 @@ export function CalendarPage() {
             </Button>
           </div>
           <div>
-            <label htmlFor="calendar-from" className="mb-1 block text-xs font-medium text-ink-muted">From</label>
+            <label htmlFor="calendar-from" className="mb-1 block text-meta font-medium text-ink-muted">From</label>
             <Input
               id="calendar-from"
               type="date"
@@ -175,7 +180,7 @@ export function CalendarPage() {
             />
           </div>
           <div>
-            <label htmlFor="calendar-to" className="mb-1 block text-xs font-medium text-ink-muted">To</label>
+            <label htmlFor="calendar-to" className="mb-1 block text-meta font-medium text-ink-muted">To</label>
             <Input
               id="calendar-to"
               type="date"
@@ -184,7 +189,7 @@ export function CalendarPage() {
             />
           </div>
           <div>
-            <label htmlFor="calendar-category" className="mb-1 block text-xs font-medium text-ink-muted">Category</label>
+            <label htmlFor="calendar-category" className="mb-1 block text-meta font-medium text-ink-muted">Category</label>
             <Select id="calendar-category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
               <option value="">All categories</option>
               {(categories.data ?? []).map((category) => (
@@ -193,7 +198,7 @@ export function CalendarPage() {
             </Select>
           </div>
           <div>
-            <label htmlFor="calendar-status" className="mb-1 block text-xs font-medium text-ink-muted">Status</label>
+            <label htmlFor="calendar-status" className="mb-1 block text-meta font-medium text-ink-muted">Status</label>
             <Select id="calendar-status" value={status} onChange={(event) => setStatus(event.target.value)}>
               <option value="all">Any status</option>
               {SUBSCRIPTION_STATUSES.map((value) => (
@@ -202,7 +207,7 @@ export function CalendarPage() {
             </Select>
           </div>
           <div>
-            <label htmlFor="calendar-event" className="mb-1 block text-xs font-medium text-ink-muted">Event</label>
+            <label htmlFor="calendar-event" className="mb-1 block text-meta font-medium text-ink-muted">Event</label>
             <Select id="calendar-event" value={eventType} onChange={(event) => setEventType(event.target.value)}>
               <option value="all">All events</option>
               {REMINDER_EVENT_TYPES.map((value) => (
@@ -218,19 +223,42 @@ export function CalendarPage() {
             />
           </div>
         </div>
+        {rangeInvalid ? (
+          <p role="alert" className="mt-2 text-body-sm text-danger">
+            The start date must be on or before the end date.
+          </p>
+        ) : null}
         {calendar.data ? (
-          <p className="mt-2 text-xs text-ink-subtle">
+          <p className="mt-2 text-meta text-ink-subtle" aria-live="polite">
             {calendar.data.events.length} event{calendar.data.events.length === 1 ? '' : 's'} in this
             range, shown in {calendar.data.timezone}.
           </p>
         ) : null}
         {exportError ? (
-          <p role="alert" className="mt-2 text-[13px] text-[color:var(--color-danger)]">{exportError}</p>
+          <p role="alert" className="mt-2 text-body-sm text-danger">{exportError}</p>
         ) : null}
         {calendar.data && !calendar.data.icsAvailable ? (
-          <p className="mt-2 text-[13px] text-ink-muted">{calendar.data.icsNotice}</p>
+          <p className="mt-2 text-body-sm text-ink-muted">{calendar.data.icsNotice}</p>
         ) : null}
       </Card>
+
+      {calendar.isLoading ? (
+        <div
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          role="status"
+          aria-label="Loading calendar"
+        >
+          {Array.from({ length: 4 }, (_, index) => (
+            <Card key={index}>
+              <Skeleton className="h-4 w-24" />
+              <div className="mt-3 space-y-2">
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+              </div>
+            </Card>
+          ))}
+        </div>
+      ) : null}
 
       {calendar.isError ? (
         <Card>
@@ -253,24 +281,24 @@ export function CalendarPage() {
             const events = byDate.get(day) ?? [];
             return (
               <Card key={day}>
-                <h2 className="mb-2 text-[13px] font-semibold text-ink">{day}</h2>
+                <h2 className="mb-2 text-body-sm font-semibold text-ink">{formatDate(day)}</h2>
                 {events.length === 0 ? (
-                  <p className="text-xs text-ink-subtle">—</p>
+                  <p className="text-meta text-ink-subtle">—</p>
                 ) : (
                   <ul className="space-y-1.5">
                     {events.map((event) => (
                       <li key={event.id} className="rounded-lg border border-line p-2">
                         <Link
                           to={`/${activeOrganizationId}/subscriptions/${event.subscriptionId}`}
-                          className="block text-[13px] font-medium text-ink underline"
+                          className="block text-body-sm font-medium text-ink underline"
                         >
                           {event.subscriptionName}
                         </Link>
-                        <p className="text-xs text-ink-muted">
+                        <p className="text-meta text-ink-muted">
                           {REMINDER_EVENT_LABELS[event.eventType]}
                           {event.categoryName ? ` · ${event.categoryName}` : ''}
                         </p>
-                        <p className="tabular text-xs text-ink">
+                        <p className="tabular text-meta text-ink">
                           {formatMoney(event.amountMinor, event.currency)}
                         </p>
                       </li>
@@ -284,7 +312,7 @@ export function CalendarPage() {
       ) : null}
 
       {calendar.data ? (
-        <p className="mt-3 text-xs text-ink-subtle">
+        <p className="mt-3 text-meta text-ink-subtle">
           Dates are shown in {calendar.data.timezone}. An amount is the value of that one
           renewal; RenewRadar never converts between currencies.
         </p>

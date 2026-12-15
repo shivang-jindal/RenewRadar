@@ -27,6 +27,7 @@ import {
   ErrorState,
   PageHeader,
   Select,
+  Skeleton,
 } from '../components/ui';
 import { SubscriptionStatusBadge } from '../components/patterns';
 
@@ -39,6 +40,25 @@ export function RemindersDuePage() {
     queryFn: () => api.get<RenewalAgenda>(`/${activeOrganizationId}/dashboard/reminders/due`),
     enabled: Boolean(activeOrganizationId),
   });
+
+  if (due.isLoading) {
+    return (
+      <>
+        <PageHeader title="What is due" description="Loading your renewal agenda…" />
+        <div className="space-y-4" role="status" aria-label="Loading what is due">
+          {[0, 1, 2].map((index) => (
+            <Card key={index}>
+              <Skeleton className="h-5 w-40" />
+              <div className="mt-4 space-y-2">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            </Card>
+          ))}
+        </div>
+      </>
+    );
+  }
 
   if (due.isError) {
     return (
@@ -66,7 +86,7 @@ export function RemindersDuePage() {
         }
         actions={
           <div>
-            <label htmlFor="due-event" className="mb-1 block text-xs font-medium text-ink-muted">
+            <label htmlFor="due-event" className="mb-1 block text-meta font-medium text-ink-muted">
               Event
             </label>
             <Select id="due-event" value={eventType} onChange={(event) => setEventType(event.target.value)}>
@@ -106,7 +126,7 @@ export function RemindersDuePage() {
         />
 
         {data?.note ? (
-          <p className="rounded-lg border border-line bg-surface-sunken px-3 py-2 text-[13px] text-ink-muted">
+          <p className="rounded-lg border border-line bg-surface-sunken px-3 py-2 text-body-sm text-ink-muted">
             {data.note}
             {data.emailConfigured
               ? ' Email is configured for reminders.'
@@ -162,29 +182,29 @@ function AgendaSection({
               <div className="min-w-0">
                 <Link
                   to={`/${organizationId}/subscriptions/${item.subscriptionId}`}
-                  className="block truncate text-[13px] font-medium text-ink underline"
+                  className="block truncate text-body-sm font-medium text-ink underline"
                 >
                   {item.name}
                 </Link>
-                <p className="text-xs text-ink-muted">
+                <p className="text-meta text-ink-muted">
                   {item.vendorName} · {item.eventTypeLabel}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-3">
                 <SubscriptionStatusBadge status={item.status} />
-                <span className="tabular text-[13px]">{formatDate(item.dueDate)}</span>
+                <span className="tabular text-body-sm">{formatDate(item.dueDate)}</span>
                 <span
                   className={
                     overdue
-                      ? 'tabular text-xs font-semibold text-[color:var(--color-danger)]'
+                      ? 'tabular text-meta font-semibold text-danger'
                       : muted
-                        ? 'tabular text-xs text-ink-subtle'
-                        : 'tabular text-xs text-ink-muted'
+                        ? 'tabular text-meta text-ink-subtle'
+                        : 'tabular text-meta text-ink-muted'
                   }
                 >
                   {dayLabel(item.daysUntil)}
                 </span>
-                <span className="tabular text-[13px] font-medium">
+                <span className="tabular text-body-sm font-medium">
                   {formatMoney(item.amountMinor, item.currency)}
                 </span>
               </div>
@@ -198,6 +218,6 @@ function AgendaSection({
 
 function dayLabel(daysUntil: number): string {
   if (daysUntil === 0) return 'today';
-  if (daysUntil < 0) return `${-daysUntil}d overdue`;
-  return `in ${daysUntil}d`;
+  if (daysUntil < 0) return `${-daysUntil} day${-daysUntil === 1 ? '' : 's'} overdue`;
+  return `in ${daysUntil} day${daysUntil === 1 ? '' : 's'}`;
 }

@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-do
 
 import { AppShell } from './components/AppShell';
 import { SessionProvider, useSession } from './lib/session';
-import { Button, Card, EmptyState } from './components/ui';
+import { Button, Card, EmptyState, Spinner } from './components/ui';
 import { AcceptInvitationPage } from './pages/AcceptInvitation';
 import { BudgetsPage } from './pages/Budgets';
 import { CalendarPage } from './pages/Calendar';
@@ -24,8 +24,9 @@ import { SubscriptionsPage } from './pages/Subscriptions';
 
 function FullPageLoading() {
   return (
-    <div className="flex min-h-screen items-center justify-center" role="status" aria-live="polite">
-      <span className="text-sm text-ink-muted">Loading RenewRadar…</span>
+    <div className="flex min-h-screen items-center justify-center gap-2 text-body text-ink-muted" role="status" aria-live="polite">
+      <Spinner />
+      Loading RenewRadar…
     </div>
   );
 }

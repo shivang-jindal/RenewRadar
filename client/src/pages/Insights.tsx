@@ -14,7 +14,7 @@ import type { CurrencyAmount, SpendInsights } from '@renewradar/shared';
 import { api } from '../lib/api';
 import { formatDate, formatMoney } from '../lib/format';
 import { useSession } from '../lib/session';
-import { Card, EmptyState, ErrorState, PageHeader } from '../components/ui';
+import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '../components/ui';
 import { CurrencyAmounts, MetricCard } from '../components/patterns';
 
 export function InsightsPage() {
@@ -36,6 +36,43 @@ export function InsightsPage() {
             onRetry={() => void insights.refetch()}
           />
         </Card>
+      </>
+    );
+  }
+
+  if (insights.isLoading) {
+    return (
+      <>
+        <PageHeader title="Insights" description="Loading your spend picture…" />
+        <div className="space-y-4" role="status" aria-label="Loading spend insights">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[0, 1, 2, 3].map((index) => (
+              <Card key={index}>
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="mt-3 h-7 w-32" />
+              </Card>
+            ))}
+          </div>
+          <Card>
+            <Skeleton className="h-5 w-40" />
+            <div className="mt-4 space-y-2">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+            </div>
+          </Card>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {[0, 1].map((index) => (
+              <Card key={index}>
+                <Skeleton className="h-5 w-40" />
+                <div className="mt-4 space-y-2">
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
       </>
     );
   }
@@ -103,10 +140,10 @@ export function InsightsPage() {
               description="Add a subscription and its cadence appears here."
             />
           ) : (
-            <table className="w-full text-left text-[13px]">
+            <div className="overflow-x-auto"><table className="w-full text-left text-body-sm">
               <caption className="sr-only">Monthly-equivalent spend per billing cadence</caption>
               <thead>
-                <tr className="border-b border-line text-xs text-ink-muted uppercase">
+                <tr className="border-b border-line text-meta text-ink-muted uppercase">
                   <th scope="col" className="py-2 font-semibold">Cadence</th>
                   <th scope="col" className="py-2 text-right font-semibold">Subscriptions</th>
                   <th scope="col" className="py-2 text-right font-semibold">Monthly equivalent</th>
@@ -125,7 +162,7 @@ export function InsightsPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </Card>
 
@@ -140,7 +177,7 @@ export function InsightsPage() {
               <div className="space-y-4">
                 {data!.topByCurrency.map((group) => (
                   <section key={group.currency}>
-                    <h3 className="mb-1 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                    <h3 className="mb-1 text-meta font-semibold tracking-wide text-ink-muted uppercase">
                       {group.currency}
                     </h3>
                     <ul className="divide-y divide-line">
@@ -149,18 +186,18 @@ export function InsightsPage() {
                           <div className="min-w-0">
                             <Link
                               to={`/${activeOrganizationId}/subscriptions/${item.subscriptionId}`}
-                              className="block truncate text-[13px] font-medium text-ink underline"
+                              className="block truncate text-body-sm font-medium text-ink underline"
                             >
                               {item.name}
                             </Link>
-                            <p className="text-xs text-ink-muted">
+                            <p className="text-meta text-ink-muted">
                               {item.vendorName} · {item.intervalLabel}
                               {item.nextRenewalDate ? ` · renews ${formatDate(item.nextRenewalDate)}` : ''}
                             </p>
                           </div>
-                          <span className="tabular shrink-0 text-[13px] font-medium">
+                          <span className="tabular shrink-0 text-body-sm font-medium">
                             {formatMoney(item.monthlyEquivalentMinor, item.currency)}
-                            <span className="text-xs font-normal text-ink-subtle">/mo</span>
+                            <span className="text-meta font-normal text-ink-subtle">/mo</span>
                           </span>
                         </li>
                       ))}
@@ -175,10 +212,10 @@ export function InsightsPage() {
             {(data?.renewalForecast ?? []).length === 0 ? (
               <EmptyState title="Nothing to forecast" description="No live subscription has a renewal date." />
             ) : (
-              <table className="w-full text-left text-[13px]">
+              <div className="overflow-x-auto"><table className="w-full text-left text-body-sm">
                 <caption className="sr-only">Projected renewals per month, grouped by currency</caption>
                 <thead>
-                  <tr className="border-b border-line text-xs text-ink-muted uppercase">
+                  <tr className="border-b border-line text-meta text-ink-muted uppercase">
                     <th scope="col" className="py-2 font-semibold">Month</th>
                     <th scope="col" className="py-2 text-right font-semibold">Renewals</th>
                     <th scope="col" className="py-2 text-right font-semibold">Projected</th>
@@ -201,7 +238,7 @@ export function InsightsPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Card>
         </div>
@@ -214,10 +251,10 @@ export function InsightsPage() {
             {(data?.byCategory ?? []).length === 0 ? (
               <EmptyState title="No categorized spend" description="Assign a category to a subscription to see the split." />
             ) : (
-              <table className="w-full text-left text-[13px]">
+              <div className="overflow-x-auto"><table className="w-full text-left text-body-sm">
                 <caption className="sr-only">Monthly spend per category, by currency</caption>
                 <thead>
-                  <tr className="border-b border-line text-xs text-ink-muted uppercase">
+                  <tr className="border-b border-line text-meta text-ink-muted uppercase">
                     <th scope="col" className="py-2 font-semibold">Category</th>
                     <th scope="col" className="py-2 text-right font-semibold">Monthly</th>
                   </tr>
@@ -230,7 +267,7 @@ export function InsightsPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Card>
 
@@ -241,10 +278,10 @@ export function InsightsPage() {
                 description="A change is recorded whenever an amount is edited or imported."
               />
             ) : (
-              <table className="w-full text-left text-[13px]">
+              <div className="overflow-x-auto"><table className="w-full text-left text-body-sm">
                 <caption className="sr-only">Recorded price changes</caption>
                 <thead>
-                  <tr className="border-b border-line text-xs text-ink-muted uppercase">
+                  <tr className="border-b border-line text-meta text-ink-muted uppercase">
                     <th scope="col" className="py-2 font-semibold">Subscription</th>
                     <th scope="col" className="py-2 font-semibold">Effective</th>
                     <th scope="col" className="py-2 text-right font-semibold">Change</th>
@@ -260,24 +297,24 @@ export function InsightsPage() {
                         >
                           {row.subscriptionName}
                         </Link>
-                        <span className="block text-xs text-ink-subtle">{row.source.replace(/_/g, ' ')}</span>
+                        <span className="block text-meta text-ink-subtle">{row.source.replace(/_/g, ' ')}</span>
                       </td>
                       <td className="tabular py-2">{formatDate(row.effectiveDate)}</td>
                       <td className="tabular py-2 text-right">
                         {row.currencyChanged ? (
-                          <span className="text-xs text-[color:var(--color-warning)]">currency changed</span>
+                          <span className="text-meta text-warning">currency changed</span>
                         ) : (
                           <span
                             className={
                               row.direction === 'increase'
-                                ? 'text-[color:var(--color-danger)]'
+                                ? 'text-danger'
                                 : row.direction === 'decrease'
-                                  ? 'text-[color:var(--color-success)]'
+                                  ? 'text-success'
                                   : 'text-ink-muted'
                             }
                           >
                             {row.changeMinor > 0 ? '+' : ''}
-                            {row.changeMinor} minor
+                            {row.changeMinor} minor units
                             {row.changePercent !== null ? ` (${row.changePercent > 0 ? '+' : ''}${row.changePercent}%)` : ''}
                           </span>
                         )}
@@ -285,13 +322,13 @@ export function InsightsPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Card>
         </div>
 
         {data ? (
-          <p className="rounded-lg border border-line bg-surface-sunken px-3 py-2 text-[13px] text-ink-muted">
+          <p className="rounded-lg border border-line bg-surface-sunken px-3 py-2 text-body-sm text-ink-muted">
             {data.currencyGroupingNotice}
           </p>
         ) : null}

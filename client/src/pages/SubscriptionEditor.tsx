@@ -25,12 +25,15 @@ import { usePermission, useSession } from '../lib/session';
 import {
   Button,
   Card,
+  ErrorState,
   Field,
   Input,
   PageHeader,
   Select,
+  Skeleton,
   Textarea,
 } from '../components/ui';
+import { useToast } from '../components/Toast';
 
 function emptyForm() {
   return {
@@ -69,6 +72,7 @@ export function SubscriptionEditorPage() {
   const { activeOrganizationId } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
 
   const canWrite = usePermission(isEdit ? 'subscription.edit' : 'subscription.create');
 
@@ -87,8 +91,8 @@ export function SubscriptionEditorPage() {
     enabled: Boolean(activeOrganizationId && subscriptionId),
   });
 
-  const [hydrated, setHydrated] = useState(false);
-  if (isEdit && existing.data && !hydrated) {
+  const [hydratedFor, setHydratedFor] = useState<string | null>(null);
+  if (isEdit && existing.data && hydratedFor !== subscriptionId) {
     const row = existing.data.subscription;
     setForm({
       name: row.name,
@@ -111,18 +115,26 @@ export function SubscriptionEditorPage() {
       notes: row.notes ?? '',
       personalOrBusiness: row.personalOrBusiness,
     });
-    setHydrated(true);
+    setHydratedFor(subscriptionId ?? null);
   }
 
   const mutation = useMutation({
     mutationFn: async () => {
       const amountMinor = parseAmountToMinor(form.amount);
+      if (amountMinor === null) {
+        setErrors({ amountMinor: ['Enter an amount such as 12.99.'] });
+        throw new ApiError(
+          400,
+          { error: { code: 'VALIDATION_ERROR', message: 'Enter a valid amount.', requestId: '' } },
+          'Enter a valid amount.',
+        );
+      }
       const payload = {
         name: form.name.trim(),
         vendorName: form.vendorName.trim(),
         planName: form.planName.trim() || null,
         categoryId: form.categoryId || null,
-        amountMinor: amountMinor ?? 0,
+        amountMinor,
         currency: form.currency,
         intervalUnit: form.intervalUnit,
         intervalCount: Number(form.intervalCount),
@@ -163,16 +175,47 @@ export function SubscriptionEditorPage() {
     },
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['renewradar', activeOrganizationId] });
+      toast.success(isEdit ? 'Subscription updated.' : 'Subscription added.');
       navigate(`/${activeOrganizationId}/subscriptions/${saved.subscription.id}`);
     },
   });
+
+  if (isEdit && existing.isLoading) {
+    return (
+      <>
+        <PageHeader title="Edit subscription" />
+        <Card className="max-w-3xl">
+          <div className="space-y-3" role="status" aria-label="Loading subscription">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-2/3" />
+          </div>
+        </Card>
+      </>
+    );
+  }
+
+  if (isEdit && existing.isError) {
+    return (
+      <>
+        <PageHeader title="Edit subscription" />
+        <Card className="max-w-3xl">
+          <ErrorState
+            message="This subscription could not be loaded. It may belong to another workspace."
+            onRetry={() => void existing.refetch()}
+          />
+        </Card>
+      </>
+    );
+  }
 
   if (!canWrite) {
     return (
       <>
         <PageHeader title={isEdit ? 'Edit subscription' : 'Add subscription'} />
         <Card>
-          <p className="text-[13px] text-ink-muted">
+          <p className="text-body-sm text-ink-muted">
             Your role does not allow changing subscriptions.
           </p>
         </Card>
@@ -191,6 +234,9 @@ export function SubscriptionEditorPage() {
         <form
           className="space-y-4"
           noValidate
+          onInput={() => {
+            if (Object.keys(errors).length > 0) setErrors({});
+          }}
           onSubmit={(event) => {
             event.preventDefault();
             setErrors({});
@@ -198,7 +244,7 @@ export function SubscriptionEditorPage() {
           }}
         >
           {mutation.error instanceof ApiError ? (
-            <p role="alert" className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-[color:var(--color-danger)]">
+            <p role="alert" className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-body-sm text-danger">
               {mutation.error.message}
             </p>
           ) : null}
@@ -356,11 +402,22 @@ export function SubscriptionEditorPage() {
             )}
           </Field>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" loading={mutation.isPending}>
               {isEdit ? 'Save changes' : 'Add subscription'}
             </Button>
-            <Button variant="ghost" onClick={() => navigate(-1)}>Cancel</Button>
+            <Button
+              variant="ghost"
+              onClick={() =>
+                navigate(
+                  isEdit
+                    ? `/${activeOrganizationId}/subscriptions/${subscriptionId}`
+                    : `/${activeOrganizationId}/subscriptions`,
+                )
+              }
+            >
+              Cancel
+            </Button>
           </div>
         </form>
       </Card>

@@ -24,6 +24,7 @@ import {
   Select,
   buttonClass,
 } from '../components/ui';
+import { useToast } from '../components/Toast';
 import {
   Column,
   DataTable,
@@ -57,6 +58,7 @@ export function SubscriptionsPage() {
   const { activeOrganizationId } = useSession();
   const canCreate = usePermission('subscription.create');
   const canExport = usePermission('report.export');
+  const toast = useToast();
 
   const [page, setPage] = useState(1);
   const [view, setView] = useState<(typeof VIEWS)[number]>('active');
@@ -94,7 +96,7 @@ export function SubscriptionsPage() {
           pageSize: '25',
           view,
           sort,
-          order: 'asc',
+          order,
           ...(search ? { q: search } : {}),
           ...(categoryId ? { categoryId } : {}),
           ...(currency ? { currency } : {}),
@@ -116,7 +118,7 @@ export function SubscriptionsPage() {
           >
             {row.name}
           </Link>
-          <span className="block text-xs text-ink-muted">
+          <span className="block text-meta text-ink-muted">
             {row.vendorName}
             {row.planName ? ` · ${row.planName}` : ''}
             {row.categoryName ? ` · ${row.categoryName}` : ''}
@@ -131,7 +133,7 @@ export function SubscriptionsPage() {
       render: (row) => (
         <div>
           <span className="tabular block font-medium">{formatMoney(row.amountMinor, row.currency)}</span>
-          <span className="block text-xs text-ink-muted">
+          <span className="block text-meta text-ink-muted">
             {INTERVAL_UNIT_LABELS[row.intervalUnit]}
             {row.intervalCount > 1 ? ` × ${row.intervalCount}` : ''}
           </span>
@@ -145,7 +147,7 @@ export function SubscriptionsPage() {
       render: (row) => (
         <div>
           <span className="tabular block">{formatDate(row.nextRenewalDate)}</span>
-          <span className="block text-xs">
+          <span className="block text-meta">
             <RenewalBadge state={row.renewalState} days={row.daysUntilRenewal} />
           </span>
         </div>
@@ -178,6 +180,7 @@ export function SubscriptionsPage() {
                       'POST',
                       { dataset: 'subscriptions' },
                     );
+                    toast.success('Subscriptions export downloaded.');
                   } catch (error) {
                     setExportError(error instanceof ApiError ? error.message : 'Export failed.');
                   }
@@ -199,7 +202,7 @@ export function SubscriptionsPage() {
               setPage(1);
             }}
           >
-            <label htmlFor="subscription-search" className="mb-1 block text-xs font-medium text-ink-muted">
+            <label htmlFor="subscription-search" className="mb-1 block text-meta font-medium text-ink-muted">
               Search
             </label>
             <Input
@@ -210,7 +213,7 @@ export function SubscriptionsPage() {
             />
           </form>
           <div>
-            <label htmlFor="subscription-view" className="mb-1 block text-xs font-medium text-ink-muted">
+            <label htmlFor="subscription-view" className="mb-1 block text-meta font-medium text-ink-muted">
               View
             </label>
             <Select
@@ -229,7 +232,7 @@ export function SubscriptionsPage() {
             </Select>
           </div>
           <div>
-            <label htmlFor="subscription-category" className="mb-1 block text-xs font-medium text-ink-muted">
+            <label htmlFor="subscription-category" className="mb-1 block text-meta font-medium text-ink-muted">
               Category
             </label>
             <Select
@@ -249,7 +252,7 @@ export function SubscriptionsPage() {
             </Select>
           </div>
           <div>
-            <label htmlFor="subscription-currency" className="mb-1 block text-xs font-medium text-ink-muted">
+            <label htmlFor="subscription-currency" className="mb-1 block text-meta font-medium text-ink-muted">
               Currency
             </label>
             <Select
@@ -269,7 +272,7 @@ export function SubscriptionsPage() {
             </Select>
           </div>
           <div>
-            <label htmlFor="subscription-review" className="mb-1 block text-xs font-medium text-ink-muted">
+            <label htmlFor="subscription-review" className="mb-1 block text-meta font-medium text-ink-muted">
               Review flag
             </label>
             <Select
@@ -285,10 +288,27 @@ export function SubscriptionsPage() {
               <option value="false">Not marked</option>
             </Select>
           </div>
+          {search || categoryId || currency || markedForReview || view !== 'active' ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mb-0.5"
+              onClick={() => {
+                setSearch('');
+                setCategoryId('');
+                setCurrency('');
+                setMarkedForReview('');
+                setView('active');
+                setPage(1);
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : null}
         </div>
 
         {exportError ? (
-          <p role="alert" className="border-b border-line px-4 py-2 text-[13px] text-[color:var(--color-danger)]">
+          <p role="alert" className="border-b border-line px-4 py-2 text-body-sm text-danger">
             {exportError}
           </p>
         ) : null}
@@ -307,6 +327,15 @@ export function SubscriptionsPage() {
             <EmptyState
               title="No subscriptions here"
               description="Nothing matches this view. Add one, or import a CSV from your bank or provider."
+              {...(canCreate
+                ? {
+                    action: (
+                      <Link to={`/${activeOrganizationId}/subscriptions/new`} className={buttonClass('secondary', 'sm')}>
+                        Add subscription
+                      </Link>
+                    ),
+                  }
+                : {})}
             />
           }
         />
@@ -321,7 +350,7 @@ export function SubscriptionsPage() {
         ) : null}
       </Card>
 
-      <p className="mt-3 text-xs text-ink-subtle">
+      <p className="mt-3 text-meta text-ink-subtle">
         Sorted by {sort.replace(/_/g, ' ')}, {order === 'asc' ? 'ascending' : 'descending'}.
       </p>
     </>

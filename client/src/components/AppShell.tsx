@@ -91,6 +91,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setMobileNavOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    const section = location.pathname.split('/').filter(Boolean)[1] ?? 'dashboard';
+    const item = NAV.find((navItem) => navItem.to === `/${section}`);
+    document.title = item ? `${item.label} · RenewRadar` : 'RenewRadar';
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileNavOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [mobileNavOpen]);
+
   const base = `/${activeOrganizationId}`;
 
   const navigation = (
@@ -102,8 +117,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           end={false}
           className={({ isActive }) =>
             classNames(
-              'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold no-underline transition-colors',
-              isActive ? 'bg-brand-500 text-white shadow-sm' : 'text-ink-muted hover:bg-brand-50 hover:text-brand-700',
+              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-body-sm font-semibold no-underline transition-colors',
+              isActive ? 'bg-accent-fill text-on-accent shadow-sm' : 'text-ink-muted hover:bg-brand-50 hover:text-accent',
             )
           }
         >
@@ -124,14 +139,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="hidden w-64 shrink-0 flex-col border-r border-line bg-surface-raised lg:flex">
         <Brand organizationName={activeOrganization?.organizationName ?? 'RenewRadar'} />
         {navigation}
-        <footer className="border-t border-line p-4 text-xs text-ink-subtle">
+        <footer className="border-t border-line p-4 text-meta text-ink-subtle">
           RenewRadar records what you decide. It cannot cancel a contract with a
           vendor, and it stores no card details.
         </footer>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-surface-raised/95 px-5 py-3 backdrop-blur">
+        <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-line bg-surface-raised px-4 py-3 sm:gap-3 sm:px-5">
           <Button
             variant="ghost"
             size="sm"
@@ -169,7 +184,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         ) : null}
 
-        <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-5 py-8 sm:px-8">
+        <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-8 sm:py-8">
           {children}
         </main>
       </div>
@@ -180,12 +195,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 function Brand({ organizationName }: { organizationName: string }) {
   return (
     <div className="flex items-center gap-2 px-4 py-4">
-      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-500 text-white">
+      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-fill text-on-accent">
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true"><path d="M5 15a7 7 0 1 1 2 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M5 10V5h5M19 9a7 7 0 0 1-2 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M12 7v5l3 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-sm font-bold text-ink">RenewRadar</span>
-        <span className="block truncate text-xs text-brand-700">{organizationName} · your calm control room</span>
+        <span className="block truncate text-body font-bold text-ink">RenewRadar</span>
+        <span className="block truncate text-meta text-accent">{organizationName}</span>
       </span>
     </div>
   );
@@ -226,12 +241,12 @@ function OrganizationSwitcher({
     <div ref={containerRef} className="relative">
       <button
         type="button"
-        className="flex items-center gap-2 rounded-lg border border-line-strong bg-white px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-surface-sunken"
+        className="flex min-w-0 items-center gap-2 rounded-lg border border-line-strong bg-surface-raised px-3 py-1.5 text-body-sm font-medium text-ink hover:bg-surface-sunken"
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="max-w-[10rem] truncate">{active?.organizationName ?? 'Select organization'}</span>
+        <span className="max-w-[7rem] truncate sm:max-w-[10rem]">{active?.organizationName ?? 'Select organization'}</span>
         <svg className="h-3 w-3 text-ink-subtle" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="m5 8 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -245,9 +260,9 @@ function OrganizationSwitcher({
                 role="option"
                 aria-selected={membership.organizationId === activeId}
                 className={classNames(
-                  'flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[13px]',
+                  'flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-body-sm',
                   membership.organizationId === activeId
-                    ? 'bg-brand-50 text-brand-700'
+                    ? 'bg-brand-50 text-accent'
                     : 'text-ink hover:bg-surface-sunken',
                 )}
                 onClick={() => {
@@ -256,7 +271,7 @@ function OrganizationSwitcher({
                 }}
               >
                 <span className="truncate">{membership.organizationName}</span>
-                <span className="ml-2 shrink-0 text-xs text-ink-subtle capitalize">{membership.role}</span>
+                <span className="ml-2 shrink-0 text-meta text-ink-subtle capitalize">{membership.role}</span>
               </button>
             </li>
           ))}
@@ -302,10 +317,14 @@ function ProfileMenu({
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={`Account menu for ${name || email}`}
         onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] text-ink hover:bg-surface-sunken"
+        className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-body-sm text-ink hover:bg-surface-sunken"
       >
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-700">
+        <span
+          aria-hidden="true"
+          className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-meta font-semibold text-accent"
+        >
           {(name || email || '?').slice(0, 1).toUpperCase()}
         </span>
         <span className="hidden max-w-[10rem] truncate sm:block">{name || email}</span>
@@ -313,18 +332,18 @@ function ProfileMenu({
       {open ? (
         <div role="menu" className="card absolute right-0 top-full z-40 mt-1 w-56 p-1 shadow-[var(--shadow-pop)]">
           <div className="px-3 py-2">
-            <p className="truncate text-[13px] font-medium text-ink">{name}</p>
-            <p className="truncate text-xs text-ink-subtle">{email}</p>
+            <p className="truncate text-body-sm font-medium text-ink">{name}</p>
+            <p className="truncate text-meta text-ink-subtle">{email}</p>
           </div>
           <div className="my-1 h-px bg-line" />
-          <Link role="menuitem" to={settingsHref} className="block rounded-md px-3 py-2 text-[13px] text-ink no-underline hover:bg-surface-sunken">
+          <Link role="menuitem" to={settingsHref} className="block rounded-md px-3 py-2 text-body-sm text-ink no-underline hover:bg-surface-sunken">
             Profile settings
           </Link>
           <button
             role="menuitem"
             type="button"
             onClick={onSignOut}
-            className="block w-full rounded-md px-3 py-2 text-left text-[13px] text-ink hover:bg-surface-sunken"
+            className="block w-full rounded-md px-3 py-2 text-left text-body-sm text-ink hover:bg-surface-sunken"
           >
             Sign out
           </button>

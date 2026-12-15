@@ -13,7 +13,7 @@ import {
 } from '@renewradar/shared';
 
 import { classNames, formatDateTime } from '../lib/format';
-import { Badge, Button, EmptyState, ErrorState, TableSkeleton, type BadgeTone } from './ui';
+import { Badge, Button, EmptyState, ErrorState, Skeleton, TableSkeleton, type BadgeTone } from './ui';
 
 /* -------------------------------------------------------------------------- */
 /* Status badges                                                              */
@@ -51,8 +51,8 @@ export function RenewalBadge({ state, days }: { state: string; days: number | nu
   if (state === 'overdue') return <Badge tone="danger">Renewal date passed</Badge>;
   if (state === 'due') return <Badge tone="warning">Due now</Badge>;
   if (days === null) return <span className="text-ink-subtle">—</span>;
-  if (days <= 7) return <Badge tone="warning">in {days}d</Badge>;
-  return <span className="tabular text-ink-muted">in {days}d</span>;
+  if (days <= 7) return <Badge tone="warning">{days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`}</Badge>;
+  return <span className="tabular text-ink-muted">{days === 1 ? 'In 1 day' : `In ${days} days`}</span>;
 }
 
 const DECISION_TONES: Record<Decision, BadgeTone> = {
@@ -78,11 +78,20 @@ const REMINDER_STATUS_TONES: Record<ReminderLogStatus, BadgeTone> = {
   snoozed: 'neutral',
 };
 
+const REMINDER_STATUS_LABELS: Record<ReminderLogStatus, string> = {
+  queued: 'Queued',
+  in_app: 'In app',
+  sent: 'Sent',
+  failed: 'Failed',
+  skipped: 'Skipped',
+  snoozed: 'Snoozed',
+};
+
 export function ReminderStatusBadge({ status }: { status: string }) {
   const key = (REMINDER_LOG_STATUSES as readonly string[]).includes(status)
     ? (status as ReminderLogStatus)
     : 'queued';
-  return <Badge tone={REMINDER_STATUS_TONES[key]}>{key}</Badge>;
+  return <Badge tone={REMINDER_STATUS_TONES[key]}>{REMINDER_STATUS_LABELS[key]}</Badge>;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -97,6 +106,7 @@ export function MetricCard({
   trend,
   icon,
   footer,
+  loading = false,
 }: {
   label: string;
   value: ReactNode;
@@ -104,25 +114,30 @@ export function MetricCard({
   trend?: { value: number; label: string } | null;
   icon?: ReactNode;
   footer?: ReactNode;
+  loading?: boolean;
 }) {
   return (
     <div className="card flex flex-col gap-2 p-4">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[13px] font-medium text-ink-muted">{label}</p>
+        <p className="text-body-sm font-medium text-ink-muted">{label}</p>
         {icon ? <span className="text-ink-subtle">{icon}</span> : null}
       </div>
       {/* A div, not a p: callers pass lists (per-currency amounts) as the value. */}
-      <div className="tabular text-2xl font-semibold text-ink">{value}</div>
+      {loading ? (
+        <Skeleton className="h-7 w-24" />
+      ) : (
+        <div className="tabular text-display font-semibold text-ink">{value}</div>
+      )}
       {trend ? (
-        <p className="text-xs text-ink-muted">
-          <span className={trend.value >= 0 ? 'text-[color:var(--color-success)]' : 'text-[color:var(--color-danger)]'}>
+        <p className="text-meta text-ink-muted">
+          <span className={trend.value >= 0 ? 'text-success' : 'text-danger'}>
             {trend.value >= 0 ? '+' : ''}
             {trend.value.toFixed(1)}%
           </span>{' '}
           {trend.label}
         </p>
       ) : null}
-      {hint ? <p className="text-xs text-ink-subtle">{hint}</p> : null}
+      {hint ? <p className="text-meta text-ink-subtle">{hint}</p> : null}
       {footer}
     </div>
   );
@@ -139,12 +154,12 @@ export function CurrencyAmounts({
   emptyLabel?: string;
 }) {
   if (amounts.length === 0) {
-    return <span className="text-sm text-ink-subtle">{emptyLabel}</span>;
+    return <span className="text-body text-ink-subtle">{emptyLabel}</span>;
   }
   return (
     <ul className="flex flex-col gap-0.5">
       {amounts.map((amount) => (
-        <li key={amount.currency} className="tabular text-lg font-semibold text-ink">
+        <li key={amount.currency} className="tabular text-title font-semibold text-ink">
           {format(amount.amountMinor, amount.currency)}
         </li>
       ))}
@@ -202,7 +217,7 @@ export function DataTable<T>({
     <>
       {/* Desktop: a real table with column headers. */}
       <div className="hidden overflow-x-auto md:block" data-slot="scroll">
-        <table className="w-full border-collapse text-left text-[13px]">
+        <table className="w-full border-collapse text-left text-body-sm">
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr className="border-b border-line">
@@ -214,7 +229,7 @@ export function DataTable<T>({
                     scope="col"
                     style={column.width ? { width: column.width } : undefined}
                     className={classNames(
-                      'px-4 py-2.5 text-xs font-semibold tracking-wide text-ink-muted uppercase',
+                      'px-4 py-2.5 text-meta font-semibold tracking-wide text-ink-muted uppercase',
                       column.align === 'right' ? 'text-right' : 'text-left',
                     )}
                     aria-sort={isSorted ? (sort!.order === 'asc' ? 'ascending' : 'descending') : undefined}
@@ -224,9 +239,12 @@ export function DataTable<T>({
                         type="button"
                         onClick={() => onSortChange(column.key)}
                         className="inline-flex items-center gap-1 rounded hover:text-ink"
+                        aria-label={`Sort by ${column.key.replace(/_/g, ' ')}${
+                          isSorted ? (sort!.order === 'asc' ? ', ascending' : ', descending') : ''
+                        }`}
                       >
                         {column.header}
-                        <span aria-hidden="true" className="text-[10px]">
+                        <span aria-hidden="true" className="text-meta">
                           {isSorted ? (sort!.order === 'asc' ? '▲' : '▼') : '↕'}
                         </span>
                       </button>
@@ -269,8 +287,8 @@ export function DataTable<T>({
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
                     {columns.map((column) => (
                       <div key={column.key} className={column.hideOnMobile ? 'hidden' : 'contents'}>
-                        <dt className="text-xs text-ink-subtle">{column.header}</dt>
-                        <dd className="text-[13px] text-ink">{column.render(row)}</dd>
+                        <dt className="text-meta text-ink-subtle">{column.header}</dt>
+                        <dd className="text-body-sm text-ink">{column.render(row)}</dd>
                       </div>
                     ))}
                   </dl>
@@ -279,8 +297,8 @@ export function DataTable<T>({
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
                   {columns.map((column) => (
                     <div key={column.key} className={column.hideOnMobile ? 'hidden' : 'contents'}>
-                      <dt className="text-xs text-ink-subtle">{column.header}</dt>
-                      <dd className="text-[13px] text-ink">{column.render(row)}</dd>
+                      <dt className="text-meta text-ink-subtle">{column.header}</dt>
+                      <dd className="text-body-sm text-ink">{column.render(row)}</dd>
                     </div>
                   ))}
                 </dl>
@@ -314,20 +332,32 @@ export function Pagination({
 
   return (
     <nav
-      className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-[13px] text-ink-muted"
+      className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-body-sm text-ink-muted"
       aria-label="Pagination"
     >
       <p aria-live="polite">
         {total === 0 ? 'No results' : `Showing ${from}-${to} of ${total}`}
       </p>
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={page <= 1}
+          title={page <= 1 ? 'You are on the first page.' : undefined}
+          onClick={() => onPageChange(page - 1)}
+        >
           Previous
         </Button>
-        <span className="tabular">
+        <span className="tabular" aria-live="polite">
           Page {page} of {totalPages}
         </span>
-        <Button size="sm" variant="ghost" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={page >= totalPages}
+          title={page >= totalPages ? 'You are on the last page.' : undefined}
+          onClick={() => onPageChange(page + 1)}
+        >
           Next
         </Button>
       </div>
@@ -380,7 +410,7 @@ export function BarChart({
   emptyMessage?: string;
 }) {
   if (data.length === 0) {
-    return <p className="px-4 py-8 text-center text-[13px] text-ink-subtle">{emptyMessage}</p>;
+    return <p className="px-4 py-8 text-center text-body-sm text-ink-subtle">{emptyMessage}</p>;
   }
 
   const max = Math.max(...data.map((entry) => entry.valueMinor), 1);
@@ -393,16 +423,16 @@ export function BarChart({
         {data.map((entry) => {
           const height = Math.max(2, Math.round((entry.valueMinor / max) * 100));
           return (
-            <li key={entry.label} className="flex flex-1 flex-col items-center gap-1">
+            <li key={entry.label} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
               <span className="w-full rounded-t bg-brand-500" style={{ height: `${height}%` }} />
             </li>
           );
         })}
       </ul>
-      <table className="w-full text-left text-[13px]">
+      <table className="w-full text-left text-body-sm">
         <caption className="sr-only">{label}</caption>
         <thead>
-          <tr className="border-b border-line text-xs text-ink-muted uppercase">
+          <tr className="border-b border-line text-meta text-ink-muted uppercase">
             <th scope="col" className="py-1.5 font-semibold">Period</th>
             <th scope="col" className="py-1.5 text-right font-semibold">Amount</th>
           </tr>
@@ -412,7 +442,7 @@ export function BarChart({
             <tr key={entry.label} className="border-b border-line last:border-0">
               <td className="py-1.5">
                 {entry.label}
-                {entry.meta ? <span className="ml-2 text-xs text-ink-subtle">{entry.meta}</span> : null}
+                {entry.meta ? <span className="ml-2 text-meta text-ink-subtle">{entry.meta}</span> : null}
               </td>
               <td className="tabular py-1.5 text-right">{format(entry.valueMinor, entry.currency)}</td>
             </tr>
@@ -432,7 +462,7 @@ export function ProportionBars({
   format: (minor: number, currency: string) => string;
 }) {
   if (data.length === 0) {
-    return <p className="py-6 text-center text-[13px] text-ink-subtle">Nothing outstanding yet.</p>;
+    return <p className="py-6 text-center text-body-sm text-ink-subtle">Nothing outstanding yet.</p>;
   }
   const total = data.reduce((sum, entry) => sum + entry.amountMinor, 0) || 1;
 
@@ -440,11 +470,11 @@ export function ProportionBars({
     <ul className="space-y-3">
       {data.map((entry) => (
         <li key={entry.label}>
-          <div className="mb-1 flex items-baseline justify-between gap-3 text-[13px]">
+          <div className="mb-1 flex items-baseline justify-between gap-3 text-body-sm">
             <span className="text-ink">{entry.label}</span>
             <span className="tabular font-medium text-ink">
               {format(entry.amountMinor, entry.currency)}
-              <span className="ml-2 text-xs text-ink-subtle">
+              <span className="ml-2 text-meta text-ink-subtle">
                 {Math.round((entry.amountMinor / total) * 100)}%
               </span>
             </span>
@@ -452,7 +482,7 @@ export function ProportionBars({
           <div className="h-2 w-full overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
             <div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.max(1, (entry.amountMinor / total) * 100)}%` }} />
           </div>
-          {entry.detail ? <p className="mt-0.5 text-xs text-ink-subtle">{entry.detail}</p> : null}
+          {entry.detail ? <p className="mt-0.5 text-meta text-ink-subtle">{entry.detail}</p> : null}
         </li>
       ))}
     </ul>
@@ -461,7 +491,7 @@ export function ProportionBars({
 
 export function DefinitionList({ items }: { items: Array<{ term: string; description: string }> }) {
   return (
-    <dl className="space-y-2 text-[13px]">
+    <dl className="space-y-2 text-body-sm">
       {items.map((item) => (
         <div key={item.term}>
           <dt className="font-medium text-ink">{item.term}</dt>
@@ -486,7 +516,7 @@ export function ActivityTimeline({
         <h2>{title}</h2>
       </header>
       {events.length === 0 ? (
-        <p className="px-4 py-6 text-center text-[13px] text-ink-subtle">No recorded activity yet.</p>
+        <p className="px-4 py-6 text-center text-body-sm text-ink-subtle">No recorded activity yet.</p>
       ) : (
         <ol className="px-4 py-3">
           {events.map((event, index) => (
@@ -496,9 +526,9 @@ export function ActivityTimeline({
                 {index < events.length - 1 ? <span className="mt-1 w-px flex-1 bg-line" /> : null}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-[13px] capitalize text-ink">{event.title}</p>
-                <p className="text-xs text-ink-subtle">{formatDateTime(event.at)}</p>
-                {event.detail ? <p className="text-xs text-ink-muted">{event.detail}</p> : null}
+                <p className="text-body-sm capitalize text-ink">{event.title}</p>
+                <p className="text-meta text-ink-subtle">{formatDateTime(event.at)}</p>
+                {event.detail ? <p className="text-meta text-ink-muted">{event.detail}</p> : null}
               </div>
             </li>
           ))}

@@ -20,8 +20,11 @@ import {
   Field,
   Input,
   PageHeader,
+  Skeleton,
   type BadgeTone,
 } from '../components/ui';
+import { ConfirmDialog } from '../components/Modal';
+import { useToast } from '../components/Toast';
 
 const STATUS_TONE: Record<IntegrationStatusView['status'], BadgeTone> = {
   not_configured: 'neutral',
@@ -41,10 +44,12 @@ export function IntegrationsPage() {
   const { activeOrganizationId } = useSession();
   const queryClient = useQueryClient();
   const canManage = usePermission('integration.manage');
+  const toast = useToast();
 
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; message: string }>>({});
+  const [disconnectProvider, setDisconnectProvider] = useState<string | null>(null);
 
   const integrations = useQuery({
     queryKey: ['renewradar', activeOrganizationId, 'integrations'],
@@ -61,6 +66,7 @@ export function IntegrationsPage() {
       api.put(`/${activeOrganizationId}/integrations/${provider}`, { credentials, enabled: true }),
     onSuccess: () => {
       setError(null);
+      toast.success('Integration saved.');
       invalidate();
     },
     onError: (cause) => {
@@ -88,7 +94,14 @@ export function IntegrationsPage() {
   const disconnect = useMutation({
     mutationFn: (provider: string) =>
       api.del(`/${activeOrganizationId}/integrations/${provider}`),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      toast.success('Integration disconnected.');
+      setDisconnectProvider(null);
+      invalidate();
+    },
+    onError: (cause) => {
+      toast.error(cause instanceof ApiError ? cause.message : 'Could not disconnect the integration.');
+    },
   });
 
   if (integrations.isError) {
@@ -112,10 +125,20 @@ export function IntegrationsPage() {
       />
 
       {error ? (
-        <p role="alert" className="mb-4 text-[13px] text-[color:var(--color-danger)]">{error}</p>
+        <p role="alert" className="mb-4 text-body-sm text-danger">{error}</p>
       ) : null}
 
-      {rows.length === 0 ? (
+      {integrations.isLoading ? (
+        <div className="grid gap-4 lg:grid-cols-2" role="status" aria-label="Loading integrations">
+          {Array.from({ length: 2 }, (_, index) => (
+            <Card key={index}>
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="mt-3 h-4 w-full" />
+              <Skeleton className="mt-2 h-4 w-2/3" />
+            </Card>
+          ))}
+        </div>
+      ) : rows.length === 0 ? (
         <Card>
           <EmptyState title="No providers" description="No integration providers are available." />
         </Card>
@@ -135,13 +158,13 @@ export function IntegrationsPage() {
                   </Badge>
                 }
               >
-                <p className="mb-3 text-[13px] text-ink-muted">
+                <p className="mb-3 text-body-sm text-ink-muted">
                   {integration.connected
                     ? 'Configured for this workspace.'
                     : 'Not connected. RenewRadar works fully without it: you can record subscriptions by hand or import a CSV.'}
                 </p>
 
-                <dl className="space-y-1.5 text-[13px]">
+                <dl className="space-y-1.5 text-body-sm">
                   <div className="flex justify-between gap-3">
                     <dt className="text-ink-muted">Last checked</dt>
                     <dd className="tabular">{formatDateTime(integration.lastCheckedAt)}</dd>
@@ -153,7 +176,7 @@ export function IntegrationsPage() {
                 </dl>
 
                 {integration.lastErrorCode ? (
-                  <p className="mt-2 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-[13px]">
+                  <p className="mt-2 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-body-sm">
                     <strong>{integration.lastErrorCode}</strong>
                     {integration.lastErrorMessage ? ` — ${integration.lastErrorMessage}` : ''}
                   </p>
@@ -161,8 +184,8 @@ export function IntegrationsPage() {
 
                 {integration.maskedKeys.length > 0 ? (
                   <div className="mt-3">
-                    <p className="text-xs font-medium text-ink-muted">Stored credentials</p>
-                    <ul className="mt-1 space-y-0.5 text-[13px]">
+                    <p className="text-meta font-medium text-ink-muted">Stored credentials</p>
+                    <ul className="mt-1 space-y-0.5 text-body-sm">
                       {integration.maskedKeys.map((entry) => (
                         <li key={entry.key} className="tabular text-ink-muted">
                           {entry.key}: <span className="text-ink">{entry.masked}</span>
@@ -182,7 +205,7 @@ export function IntegrationsPage() {
                     }}
                   >
                     {integration.setupGuide.length > 0 ? (
-                      <ul className="list-disc pl-5 text-[13px] text-ink-muted">
+                      <ul className="list-disc pl-5 text-body-sm text-ink-muted">
                         {integration.setupGuide.map((line) => (
                           <li key={line}>{line}</li>
                         ))}
@@ -204,13 +227,17 @@ export function IntegrationsPage() {
                       )}
                     </Field>
                     <div className="flex flex-wrap gap-2">
-                      <Button type="submit" variant="secondary" loading={save.isPending}>
+                      <Button
+                        type="submit"
+                        variant="secondary"
+                        loading={save.isPending && save.variables?.provider === integration.provider}
+                      >
                         Save
                       </Button>
                       <Button
                         type="button"
                         variant="ghost"
-                        loading={test.isPending}
+                        loading={test.isPending && test.variables === integration.provider}
                         onClick={() => test.mutate(integration.provider)}
                       >
                         Test connection
@@ -219,16 +246,19 @@ export function IntegrationsPage() {
                         <Button
                           type="button"
                           variant="danger"
-                          loading={disconnect.isPending}
-                          onClick={() => disconnect.mutate(integration.provider)}
+                          loading={disconnect.isPending && disconnect.variables === integration.provider}
+                          onClick={() => setDisconnectProvider(integration.provider)}
                         >
                           Disconnect
                         </Button>
                       ) : null}
                     </div>
                     {result ? (
-                      <p className="text-[13px] text-ink-muted">
-                        {result.ok ? 'Connected.' : 'Not connected.'} {result.message}
+                      <p className="text-body-sm text-ink-muted">
+                        <span className={result.ok ? 'font-medium text-success' : 'font-medium text-danger'}>
+                          {result.ok ? 'Connected.' : 'Not connected.'}
+                        </span>{' '}
+                        {result.message}
                       </p>
                     ) : null}
                   </form>
@@ -236,8 +266,8 @@ export function IntegrationsPage() {
 
                 {integration.limitations.length > 0 ? (
                   <details className="mt-3">
-                    <summary className="cursor-pointer text-[13px] font-medium text-ink">Limitations</summary>
-                    <ul className="mt-1 list-disc pl-5 text-[13px] text-ink-muted">
+                    <summary className="cursor-pointer text-body-sm font-medium text-ink">Limitations</summary>
+                    <ul className="mt-1 list-disc pl-5 text-body-sm text-ink-muted">
                       {integration.limitations.map((line) => (
                         <li key={line}>{line}</li>
                       ))}
@@ -249,6 +279,22 @@ export function IntegrationsPage() {
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={disconnectProvider !== null}
+        onClose={() => setDisconnectProvider(null)}
+        title="Disconnect this integration?"
+        summary={
+          <>
+            Stored credentials for <strong>{disconnectProvider}</strong> are deleted. RenewRadar keeps
+            working without it: reminders fall back to in-app only.
+          </>
+        }
+        confirmLabel="Disconnect"
+        onConfirm={() => {
+          if (disconnectProvider) disconnect.mutate(disconnectProvider);
+        }}
+      />
     </>
   );
 }

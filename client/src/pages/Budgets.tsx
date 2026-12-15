@@ -23,12 +23,15 @@ import {
   Input,
   PageHeader,
   Select,
+  Skeleton,
 } from '../components/ui';
+import { useToast } from '../components/Toast';
 
 export function BudgetsPage() {
   const { activeOrganizationId } = useSession();
   const queryClient = useQueryClient();
   const canManage = usePermission('budget.manage');
+  const toast = useToast();
 
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -36,6 +39,7 @@ export function BudgetsPage() {
   const [currency, setCurrency] = useState('USD');
   const [period, setPeriod] = useState<string>('monthly');
   const [error, setError] = useState<string | null>(null);
+  const [amountError, setAmountError] = useState<string | null>(null);
 
   const budgets = useQuery({
     queryKey: ['renewradar', activeOrganizationId, 'budgets'],
@@ -52,10 +56,6 @@ export function BudgetsPage() {
   const create = useMutation({
     mutationFn: () => {
       const cleaned = amount.trim().replace(/,/g, '');
-      if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) {
-        setError('Enter an amount such as 250.00.');
-        throw new ApiError(400, { error: { code: 'VALIDATION_ERROR', message: 'Invalid amount', requestId: '' } }, 'Invalid amount');
-      }
       return api.post(`/${activeOrganizationId}/budgets`, {
         name: name.trim(),
         categoryId: categoryId || null,
@@ -66,8 +66,10 @@ export function BudgetsPage() {
     },
     onSuccess: () => {
       setError(null);
+      setAmountError(null);
       setName('');
       setAmount('');
+      toast.success('Budget added.');
       void queryClient.invalidateQueries({ queryKey: ['renewradar', activeOrganizationId] });
     },
     onError: (cause) => {
@@ -83,7 +85,7 @@ export function BudgetsPage() {
       />
 
       {error ? (
-        <p role="alert" className="mb-4 text-[13px] text-[color:var(--color-danger)]">{error}</p>
+        <p role="alert" className="mb-4 text-body-sm text-danger">{error}</p>
       ) : null}
 
       {budgets.isError ? (
@@ -99,6 +101,15 @@ export function BudgetsPage() {
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {budgets.isLoading ? (
+          Array.from({ length: 3 }, (_, index) => (
+            <Card key={index}>
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="mt-3 h-7 w-24" />
+              <Skeleton className="mt-2 h-2 w-full" />
+            </Card>
+          ))
+        ) : null}
         {(budgets.data ?? []).map((budget) => (
           <Card
             key={budget.id}
@@ -106,10 +117,10 @@ export function BudgetsPage() {
             description={`${budget.period === 'monthly' ? 'Per month' : 'Per year'} · ${budget.categoryName ?? 'All categories'}`}
             actions={<Badge tone={budget.atRisk ? 'warning' : 'success'}>{budget.atRisk ? 'Near limit' : 'On track'}</Badge>}
           >
-            <p className="tabular text-2xl font-semibold text-ink">
+            <p className="tabular text-display font-semibold text-ink">
               {formatMoney(budget.spendMinor, budget.currency)}
             </p>
-            <p className="tabular text-[13px] text-ink-muted">
+            <p className="tabular text-body-sm text-ink-muted">
               of {formatMoney(budget.amountMinor, budget.currency)}
             </p>
             {budget.usagePercent !== null ? (
@@ -124,12 +135,12 @@ export function BudgetsPage() {
                     style={{ width: `${Math.min(100, budget.usagePercent)}%` }}
                   />
                 </div>
-                <p className="mt-1 text-xs text-ink-muted">
+                <p className="mt-1 text-meta text-ink-muted">
                   {Math.round(budget.usagePercent)}% used · warning at {budget.thresholdPercent}%
                 </p>
               </>
             ) : (
-              <p className="mt-2 text-xs text-ink-subtle">
+              <p className="mt-2 text-meta text-ink-subtle">
                 No spend recorded in this period, so no usage figure is shown.
               </p>
             )}
@@ -144,6 +155,10 @@ export function BudgetsPage() {
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
+              if (!/^\d+(\.\d{1,2})?$/.test(amount.trim().replace(/,/g, ''))) {
+                setAmountError('Enter an amount such as 250.00.');
+                return;
+              }
               create.mutate();
             }}
           >
@@ -163,10 +178,10 @@ export function BudgetsPage() {
                   </Select>
                 )}
               </Field>
-              <Field label="Amount" required>
-                {({ id }) => (
-                  <Input id={id} inputMode="decimal" placeholder="250.00" value={amount}
-                    onChange={(event) => setAmount(event.target.value)} required />
+              <Field label="Amount" required error={amountError ?? undefined}>
+                {({ id, invalid }) => (
+                  <Input id={id} inputMode="decimal" placeholder="250.00" value={amount} invalid={invalid}
+                    onChange={(event) => { setAmount(event.target.value); setAmountError(null); }} required />
                 )}
               </Field>
               <Field label="Currency" required>

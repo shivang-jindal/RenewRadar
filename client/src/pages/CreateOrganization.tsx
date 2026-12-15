@@ -74,112 +74,108 @@ export function CreateOrganizationPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-surface-sunken px-4 py-10">
-      <Card className="w-full max-w-lg">
-        <div className="px-5 py-5">
-          <h1 className="text-lg">Set up your business workspace</h1>
-          <p className="mt-1 text-[13px] text-ink-muted">
-            Country, timezone and base currency are used for invoice numbering, reminder scheduling and reports.
-            You can change them later in Settings.
-          </p>
+      <Card className="w-full max-w-lg" bodyClassName="p-6">
+        <h1 className="text-title">Set up your business workspace</h1>
+        <p className="mt-1 text-body-sm text-ink-muted">
+          Country, timezone and base currency are used for invoice numbering, reminder scheduling and reports.
+          You can change them later in Settings.
+        </p>
 
-          <form
-            className="mt-5 space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setErrors({});
-              mutation.mutate();
-            }}
-            noValidate
-          >
+        <form
+          className="mt-5 space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setErrors({});
+            mutation.mutate();
+          }}
+          noValidate
+        >
+          {mutation.error instanceof ApiError ? (
             <p
               role="alert"
-              className={
-                mutation.error instanceof ApiError
-                  ? 'rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-[color:var(--color-danger)]'
-                  : 'hidden'
-              }
+              className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-body-sm text-danger"
             >
-              {mutation.error instanceof ApiError ? mutation.error.message : ''}
+              {mutation.error.message}
             </p>
+          ) : null}
 
-            <Field label="Business name" required error={errors.name?.[0]}>
+          <Field label="Business name" required error={errors.name?.[0]}>
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                aria-describedby={describedBy}
+                invalid={invalid}
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+                placeholder="Studio North"
+                required
+              />
+            )}
+          </Field>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Country" required error={errors.countryCode?.[0]} hint="Two-letter ISO code.">
               {({ id, describedBy, invalid }) => (
                 <Input
                   id={id}
                   aria-describedby={describedBy}
                   invalid={invalid}
-                  value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  placeholder="Studio North"
+                  maxLength={2}
+                  value={form.countryCode}
+                  onChange={(event) =>
+                    setForm({ ...form, countryCode: event.target.value.toUpperCase() })
+                  }
                   required
                 />
               )}
             </Field>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Country" required error={errors.countryCode?.[0]} hint="Two-letter ISO code.">
-                {({ id, describedBy, invalid }) => (
-                  <Input
-                    id={id}
-                    aria-describedby={describedBy}
-                    invalid={invalid}
-                    maxLength={2}
-                    value={form.countryCode}
-                    onChange={(event) =>
-                      setForm({ ...form, countryCode: event.target.value.toUpperCase() })
-                    }
-                    required
-                  />
-                )}
-              </Field>
-
-              <Field label="Base currency" required error={errors.baseCurrency?.[0]}>
-                {({ id, describedBy, invalid }) => (
-                  <Select
-                    id={id}
-                    aria-describedby={describedBy}
-                    invalid={invalid}
-                    value={form.baseCurrency}
-                    onChange={(event) => setForm({ ...form, baseCurrency: event.target.value })}
-                  >
-                    {SUPPORTED_CURRENCIES.map((code) => (
-                      <option key={code} value={code}>
-                        {code}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-            </div>
-
-            <Field
-              label="Timezone"
-              required
-              error={errors.timezone?.[0]}
-              hint="Reminder schedules and overdue calculations follow this timezone."
-            >
+            <Field label="Base currency" required error={errors.baseCurrency?.[0]}>
               {({ id, describedBy, invalid }) => (
                 <Select
                   id={id}
                   aria-describedby={describedBy}
                   invalid={invalid}
-                  value={form.timezone}
-                  onChange={(event) => setForm({ ...form, timezone: event.target.value })}
+                  value={form.baseCurrency}
+                  onChange={(event) => setForm({ ...form, baseCurrency: event.target.value })}
                 >
-                  {timezoneOptions.map((zone) => (
-                    <option key={zone} value={zone}>
-                      {zone}
+                  {SUPPORTED_CURRENCIES.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
                     </option>
                   ))}
                 </Select>
               )}
             </Field>
+          </div>
 
-            <Button type="submit" variant="primary" loading={mutation.isPending} className="w-full">
-              Create workspace
-            </Button>
-          </form>
-        </div>
+          <Field
+            label="Timezone"
+            required
+            error={errors.timezone?.[0]}
+            hint="Reminder schedules and overdue calculations follow this timezone."
+          >
+            {({ id, describedBy, invalid }) => (
+              <Select
+                id={id}
+                aria-describedby={describedBy}
+                invalid={invalid}
+                value={form.timezone}
+                onChange={(event) => setForm({ ...form, timezone: event.target.value })}
+              >
+                {timezoneOptions.map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zone}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+
+          <Button type="submit" variant="primary" loading={mutation.isPending} className="w-full">
+            Create workspace
+          </Button>
+        </form>
       </Card>
     </div>
   );

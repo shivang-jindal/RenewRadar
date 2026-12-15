@@ -13,15 +13,15 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-300',
-  secondary: 'bg-white text-ink border border-line-strong hover:bg-surface-sunken',
+  primary: 'bg-accent-fill text-on-accent hover:bg-accent-fill-hover',
+  secondary: 'bg-surface-raised text-ink border border-line-strong hover:bg-surface-sunken',
   ghost: 'bg-transparent text-ink-muted hover:bg-surface-sunken hover:text-ink',
-  danger: 'bg-danger text-white hover:opacity-90 disabled:opacity-50',
+  danger: 'bg-danger-fill text-on-accent hover:bg-danger-fill/90',
 };
 
 const SIZES: Record<Size, string> = {
-  sm: 'h-8 px-3 text-[13px]',
-  md: 'h-10 px-4 text-sm',
+  sm: 'h-8 px-3 text-body-sm',
+  md: 'h-10 px-4 text-body',
 };
 
 /**
@@ -105,7 +105,7 @@ export function Field({ label, hint, error, required, children, className }: Fie
 
   return (
     <div className={classNames('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-[13px] font-medium text-ink">
+      <label htmlFor={id} className="text-body-sm font-medium text-ink">
         {label}
         {required ? (
           <span className="ml-1 text-danger" aria-hidden="true">
@@ -116,12 +116,12 @@ export function Field({ label, hint, error, required, children, className }: Fie
       </label>
       {children({ id, describedBy, invalid: Boolean(error) })}
       {hint ? (
-        <p id={hintId} className="text-xs text-ink-subtle">
+        <p id={hintId} className="text-meta text-ink-subtle">
           {hint}
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} role="alert" className="flex items-start gap-1 text-xs text-danger">
+        <p id={errorId} role="alert" className="flex items-start gap-1 text-meta text-danger">
           <WarningIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {error}
         </p>
@@ -131,7 +131,7 @@ export function Field({ label, hint, error, required, children, className }: Fie
 }
 
 const controlClass =
-  'w-full rounded-lg border bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-subtle ' +
+  'w-full rounded-lg border bg-surface-raised px-3 py-2 text-body text-ink placeholder:text-ink-subtle ' +
   'disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-subtle';
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(
@@ -188,16 +188,16 @@ export function Checkbox({
       <input
         id={id}
         type="checkbox"
-        className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-600 focus-visible:ring-2"
+        className="mt-0.5 h-4 w-4 rounded border-line-strong"
         aria-describedby={hint ? hintId : undefined}
         {...rest}
       />
       <div className="flex flex-col gap-0.5">
-        <label htmlFor={id} className="text-[13px] text-ink">
+        <label htmlFor={id} className="text-body-sm text-ink">
           {label}
         </label>
         {hint ? (
-          <p id={hintId} className="text-xs text-ink-subtle">
+          <p id={hintId} className="text-meta text-ink-subtle">
             {hint}
           </p>
         ) : null}
@@ -230,13 +230,13 @@ export function Card({
       {title || actions ? (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0">
-            {title ? <h2 className="truncate">{title}</h2> : null}
-            {description ? <p className="mt-0.5 text-[13px] text-ink-muted">{description}</p> : null}
+            {title ? <h2 className="break-words">{title}</h2> : null}
+            {description ? <p className="mt-0.5 text-body-sm text-ink-muted">{description}</p> : null}
           </div>
-          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+          {actions ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div> : null}
         </header>
       ) : null}
-      <div className={classNames('px-4 py-4', bodyClassName)}>{children}</div>
+      <div className={classNames('p-4', bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -255,9 +255,9 @@ export function PageHeader({
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        {breadcrumb ? <div className="mb-1 text-xs text-ink-subtle">{breadcrumb}</div> : null}
+        {breadcrumb ? <div className="mb-1 text-meta text-ink-subtle">{breadcrumb}</div> : null}
         <h1>{title}</h1>
-        {description ? <p className="mt-1 max-w-2xl text-[13px] text-ink-muted">{description}</p> : null}
+        {description ? <p className="mt-1 max-w-2xl text-body-sm text-ink-muted">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
@@ -271,12 +271,12 @@ export function PageHeader({
 export type BadgeTone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger' | 'info';
 
 const BADGE_TONES: Record<BadgeTone, string> = {
-  neutral: 'bg-surface-sunken text-ink-muted border-line-strong',
-  brand: 'bg-brand-50 text-brand-700 border-brand-200',
-  success: 'bg-success-soft text-[color:var(--color-success)] border-transparent',
-  warning: 'bg-warning-soft text-[color:var(--color-warning)] border-transparent',
-  danger: 'bg-danger-soft text-[color:var(--color-danger)] border-transparent',
-  info: 'bg-info-soft text-[color:var(--color-info)] border-transparent',
+  neutral: 'bg-surface-sunken text-ink-muted border-line',
+  brand: 'bg-brand-50 text-accent border-brand-200',
+  success: 'bg-success-soft text-success border-transparent',
+  warning: 'bg-warning-soft text-warning border-transparent',
+  danger: 'bg-danger-soft text-danger border-transparent',
+  info: 'bg-info-soft text-info border-transparent',
 };
 
 /**
@@ -296,7 +296,7 @@ export function Badge({
   return (
     <span
       className={classNames(
-        'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap',
+        'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-meta font-medium whitespace-nowrap',
         BADGE_TONES[tone],
         className,
       )}
@@ -329,7 +329,7 @@ export function EmptyState({
       </div>
       <div className="max-w-md space-y-1">
         <h3>{title}</h3>
-        <p className="text-[13px] text-ink-muted">{description}</p>
+        <p className="text-body-sm text-ink-muted">{description}</p>
       </div>
       {action}
     </div>
@@ -350,10 +350,10 @@ export function ErrorState({
       role="alert"
       className="flex flex-col items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft px-6 py-8 text-center"
     >
-      <WarningIcon className="h-5 w-5 text-[color:var(--color-danger)]" />
+      <WarningIcon className="h-5 w-5 text-danger" />
       <div className="max-w-md space-y-1">
         <h3>{title}</h3>
-        <p className="text-[13px] text-ink-muted">{message}</p>
+        <p className="text-body-sm text-ink-muted">{message}</p>
       </div>
       {onRetry ? (
         <Button variant="secondary" size="sm" onClick={onRetry}>
@@ -370,14 +370,17 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function TableSkeleton({ rows = 5, columns = 5 }: { rows?: number; columns?: number }) {
   return (
-    <div className="space-y-2 p-4" aria-hidden="true">
-      {Array.from({ length: rows }, (_, rowIndex) => (
-        <div key={rowIndex} className="flex gap-3">
-          {Array.from({ length: columns }, (_, columnIndex) => (
-            <Skeleton key={columnIndex} className={columnIndex === 0 ? 'h-4 w-1/4' : 'h-4 flex-1'} />
-          ))}
-        </div>
-      ))}
+    <div role="status">
+      <span className="sr-only">Loading…</span>
+      <div className="space-y-2 p-4" aria-hidden="true">
+        {Array.from({ length: rows }, (_, rowIndex) => (
+          <div key={rowIndex} className="flex gap-3">
+            {Array.from({ length: columns }, (_, columnIndex) => (
+              <Skeleton key={columnIndex} className={columnIndex === 0 ? 'h-4 w-1/4' : 'h-4 flex-1'} />
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

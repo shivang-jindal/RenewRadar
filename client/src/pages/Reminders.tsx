@@ -32,6 +32,7 @@ import {
   Input,
   PageHeader,
   Select,
+  Skeleton,
   buttonClass,
 } from '../components/ui';
 import {
@@ -40,6 +41,7 @@ import {
   Pagination,
   ReminderStatusBadge,
 } from '../components/patterns';
+import { useToast } from '../components/Toast';
 
 interface RulesResponse {
   rules: ReminderRuleView[];
@@ -62,6 +64,7 @@ export function RemindersPage() {
   const queryClient = useQueryClient();
   const canManage = usePermission('reminder.manage');
   const canDecide = usePermission('decision.record');
+  const toast = useToast();
 
   const [page, setPage] = useState(1);
   const [eventType, setEventType] = useState(REMINDER_EVENT_TYPES[0] as string);
@@ -101,6 +104,7 @@ export function RemindersPage() {
       }),
     onSuccess: () => {
       setError(null);
+      toast.success('Reminder rule added.');
       invalidate();
     },
     onError: (cause) => {
@@ -121,8 +125,9 @@ export function RemindersPage() {
           },
         ],
       }),
-    onSuccess: () => {
+    onSuccess: (_data, rule) => {
       setError(null);
+      toast.success(rule.enabled ? 'Reminder rule turned off.' : 'Reminder rule turned on.');
       invalidate();
     },
     onError: (cause) => {
@@ -135,13 +140,25 @@ export function RemindersPage() {
       api.post(`/${activeOrganizationId}/reminder-rules/logs/${reminderId}/snooze`, {
         snoozeUntil,
       }),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      toast.success('Reminder snoozed.');
+      invalidate();
+    },
+    onError: (cause) => {
+      setError(cause instanceof ApiError ? cause.message : 'Could not snooze the reminder.');
+    },
   });
 
   const markReviewed = useMutation({
     mutationFn: ({ reminderId, reviewed }: { reminderId: string; reviewed: boolean }) =>
       api.post(`/${activeOrganizationId}/reminder-rules/logs/${reminderId}/reviewed`, { reviewed }),
-    onSuccess: invalidate,
+    onSuccess: (_data, variables) => {
+      toast.success(variables.reviewed ? 'Reminder marked reviewed.' : 'Reminder review cleared.');
+      invalidate();
+    },
+    onError: (cause) => {
+      setError(cause instanceof ApiError ? cause.message : 'Could not update the reminder.');
+    },
   });
 
   const columns: Column<ReminderLogView>[] = [
@@ -161,20 +178,27 @@ export function RemindersPage() {
       render: (row) =>
         canDecide ? (
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" loading={snooze.isPending} onClick={() => snooze.mutate(row.id)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={snooze.isPending && snooze.variables === row.id}
+              disabled={!snoozeUntil}
+              title={!snoozeUntil ? 'Pick a snooze date above first.' : undefined}
+              onClick={() => snooze.mutate(row.id)}
+            >
               Snooze
             </Button>
             <Button
               size="sm"
               variant="ghost"
-              loading={markReviewed.isPending}
+              loading={markReviewed.isPending && markReviewed.variables?.reminderId === row.id}
               onClick={() => markReviewed.mutate({ reminderId: row.id, reviewed: !row.reviewedAt })}
             >
               {row.reviewedAt ? 'Unmark reviewed' : 'Mark reviewed'}
             </Button>
           </div>
         ) : (
-          <span className="text-xs text-ink-subtle">Read only</span>
+          <span className="text-meta text-ink-subtle">Read only</span>
         ),
     },
   ];
@@ -194,11 +218,17 @@ export function RemindersPage() {
       />
 
       {error ? (
-        <p role="alert" className="mb-4 text-[13px] text-[color:var(--color-danger)]">{error}</p>
+        <p role="alert" className="mb-4 text-body-sm text-danger">{error}</p>
+      ) : null}
+
+      {reminders.isError ? (
+        <Card className="mb-4">
+          <ErrorState message="Could not load reminder rules." onRetry={() => void reminders.refetch()} />
+        </Card>
       ) : null}
 
       {data?.settings.remindersPaused ? (
-        <p className="mb-4 rounded-lg border border-line bg-surface-sunken px-3 py-2 text-[13px] text-ink-muted">
+        <p className="mb-4 rounded-lg border border-line bg-surface-sunken px-3 py-2 text-body-sm text-ink-muted">
           Reminders are paused for this workspace, so nothing is planned until you unpause them in{' '}
           <Link to={`/${activeOrganizationId}/settings`} className="underline">
             Settings
@@ -209,19 +239,23 @@ export function RemindersPage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Rules" description="One rule per event, lead time and channel.">
-          {!data ? (
-            <p className="text-[13px] text-ink-muted">Loading…</p>
-          ) : data.rules.length === 0 ? (
+          {reminders.isLoading ? (
+            <div className="space-y-2" role="status" aria-label="Loading reminder rules">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-3/4" />
+            </div>
+          ) : !data ? null : data.rules.length === 0 ? (
             <EmptyState title="No rules yet" description="No reminder rules are configured." />
           ) : (
             <ul className="divide-y divide-line">
               {data.rules.map((rule) => (
-                <li key={rule.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div>
-                    <p className="text-[13px] font-medium text-ink">
+                <li key={rule.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-body-sm font-medium text-ink">
                       {rule.eventTypeLabel} · {rule.daysBefore} day{rule.daysBefore === 1 ? '' : 's'} before
                     </p>
-                    <p className="text-xs text-ink-muted">
+                    <p className="text-meta text-ink-muted">
                       via {rule.channel.replace('_', ' ')}
                       {rule.quietHours
                         ? ` · quiet hours ${rule.quietHours.start}–${rule.quietHours.end}`
@@ -236,6 +270,7 @@ export function RemindersPage() {
                       <Button
                         size="sm"
                         variant="ghost"
+                        aria-pressed={rule.enabled}
                         loading={toggleRule.isPending && toggleRule.variables?.id === rule.id}
                         onClick={() => toggleRule.mutate(rule)}
                       >
@@ -254,6 +289,11 @@ export function RemindersPage() {
               noValidate
               onSubmit={(event) => {
                 event.preventDefault();
+                const days = Number(daysBefore);
+                if (!Number.isInteger(days) || days < 0 || days > 365) {
+                  setError('Days before must be a whole number between 0 and 365.');
+                  return;
+                }
                 createRule.mutate();
               }}
             >
@@ -293,25 +333,29 @@ export function RemindersPage() {
         <Card title="Email provider" description="What happens when a reminder fires.">
           {data ? (
             <>
-              <p className="text-[13px] text-ink"><strong>{data.email.provider}</strong></p>
-              <p className="mt-1 text-[13px] text-ink-muted">{data.email.detail}</p>
+              <p className="text-body-sm text-ink"><strong>{data.email.provider}</strong></p>
+              <p className="mt-1 text-body-sm text-ink-muted">{data.email.detail}</p>
               {!data.email.deliversMessages ? (
-                <p className="mt-2 rounded-lg border border-line bg-surface-sunken px-3 py-2 text-[13px] text-ink-muted">
+                <p className="mt-2 rounded-lg border border-line bg-surface-sunken px-3 py-2 text-body-sm text-ink-muted">
                   This provider cannot confirm delivery. RenewRadar records a message as
                   <em> sent</em> when the provider accepts it, and never claims more than that.
                 </p>
               ) : null}
-              <p className="mt-2 text-xs text-ink-subtle">{data.email.setupHint}</p>
+              <p className="mt-2 text-meta text-ink-subtle">{data.email.setupHint}</p>
             </>
-          ) : (
-            <p className="text-[13px] text-ink-muted">Loading…</p>
-          )}
+          ) : reminders.isLoading ? (
+            <div className="space-y-2" role="status" aria-label="Loading email provider">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+          ) : null}
         </Card>
       </div>
 
       {canDecide ? (
         <Card className="mt-4" title="Snooze to" description="Applies to the reminders you snooze below.">
-          <Field label="Snooze until">
+          <Field label="Snooze until" hint="Pick a date before snoozing a reminder.">
             {({ id }) => (
               <Input id={id} type="date" value={snoozeUntil} onChange={(event) => setSnoozeUntil(event.target.value)} />
             )}
@@ -346,35 +390,37 @@ export function RemindersPage() {
 
       {data && data.outbox.length > 0 ? (
         <Card className="mt-4" title="Email outbox" description={data.note}>
-          <table className="w-full text-left text-[13px]">
-            <caption className="sr-only">Reminder emails sent</caption>
-            <thead>
-              <tr className="border-b border-line text-xs text-ink-muted uppercase">
-                <th scope="col" className="py-2 font-semibold">Recipient</th>
-                <th scope="col" className="py-2 font-semibold">Subject</th>
-                <th scope="col" className="py-2 font-semibold">Status</th>
-                <th scope="col" className="py-2 font-semibold">Sent</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.outbox.map((row) => (
-                <tr key={row.id} className="border-b border-line last:border-0">
-                  <td className="py-1.5">{row.recipient}</td>
-                  <td className="py-1.5 text-ink-muted">
-                    {row.subject}{row.errorMessage ? ` — ${row.errorMessage}` : ''}
-                  </td>
-                  <td className="py-1.5">
-                    <Badge
-                      tone={row.status === 'sent' ? 'success' : row.status === 'failed' ? 'danger' : 'neutral'}
-                    >
-                      {row.status}
-                    </Badge>
-                  </td>
-                  <td className="tabular py-1.5">{formatDateTime(row.sentAt)}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-body-sm">
+              <caption className="sr-only">Reminder emails sent</caption>
+              <thead>
+                <tr className="border-b border-line text-meta text-ink-muted uppercase">
+                  <th scope="col" className="py-2 font-semibold">Recipient</th>
+                  <th scope="col" className="py-2 font-semibold">Subject</th>
+                  <th scope="col" className="py-2 font-semibold">Status</th>
+                  <th scope="col" className="py-2 font-semibold">Sent</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.outbox.map((row) => (
+                  <tr key={row.id} className="border-b border-line last:border-0">
+                    <td className="py-1.5">{row.recipient}</td>
+                    <td className="py-1.5 text-ink-muted">
+                      {row.subject}{row.errorMessage ? ` — ${row.errorMessage}` : ''}
+                    </td>
+                    <td className="py-1.5">
+                      <Badge
+                        tone={row.status === 'sent' ? 'success' : row.status === 'failed' ? 'danger' : 'neutral'}
+                      >
+                        {row.status}
+                      </Badge>
+                    </td>
+                    <td className="tabular py-1.5">{formatDateTime(row.sentAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Card>
       ) : null}
     </>
