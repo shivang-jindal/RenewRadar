@@ -95,6 +95,24 @@ export function SubscriptionDetailPage() {
     onSuccess: invalidate,
   });
 
+  const [pauseReason, setPauseReason] = useState('');
+  const pause = useMutation({
+    mutationFn: () =>
+      api.post<{ skippedReminders: number }>(
+        `/${activeOrganizationId}/subscriptions/${subscriptionId}/pause`,
+        { reason: pauseReason.trim() || undefined },
+      ),
+    onSuccess: () => {
+      setPauseReason('');
+      invalidate();
+    },
+  });
+
+  const resume = useMutation({
+    mutationFn: () => api.post(`/${activeOrganizationId}/subscriptions/${subscriptionId}/resume`),
+    onSuccess: invalidate,
+  });
+
   if (detail.isLoading) {
     return (
       <>
@@ -330,6 +348,24 @@ export function SubscriptionDetailPage() {
                 <dt className="text-ink-muted">Next renewal</dt>
                 <dd className="tabular">{formatDate(subscription.nextRenewalDate)}</dd>
               </div>
+              {subscription.trialEndDate ? (
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-ink-muted">Trial ends</dt>
+                  <dd className="tabular">{formatDate(subscription.trialEndDate)}</dd>
+                </div>
+              ) : null}
+              {subscription.cancellationDeadline ? (
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-ink-muted">Cancel by</dt>
+                  <dd className="tabular">{formatDate(subscription.cancellationDeadline)}</dd>
+                </div>
+              ) : null}
+              {subscription.paymentMethodLabel ? (
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-ink-muted">Payment</dt>
+                  <dd className="text-ink">{subscription.paymentMethodLabel}</dd>
+                </div>
+              ) : null}
               <div className="flex items-center justify-between gap-3">
                 <dt className="text-ink-muted">Renewal</dt>
                 <dd><RenewalBadge state={subscription.renewalState} days={subscription.daysUntilRenewal} /></dd>
@@ -347,7 +383,62 @@ export function SubscriptionDetailPage() {
                 <dd className="text-ink">{subscription.ownerName ?? 'Unassigned'}</dd>
               </div>
             </dl>
+            {subscription.vendorUrl || subscription.cancellationUrl ? (
+              <div className="mt-3 flex flex-wrap gap-3 border-t border-line pt-3 text-[13px]">
+                {subscription.vendorUrl ? (
+                  <a href={subscription.vendorUrl} target="_blank" rel="noreferrer" className="underline">
+                    Vendor site ↗
+                  </a>
+                ) : null}
+                {subscription.cancellationUrl ? (
+                  <a href={subscription.cancellationUrl} target="_blank" rel="noreferrer" className="underline">
+                    Cancellation page ↗
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
           </Card>
+
+          {canEdit && !subscription.archivedAt && subscription.status !== 'cancelled' ? (
+            <Card
+              title="Lifecycle"
+              description="Pausing is a RenewRadar record. It never pauses billing at the vendor."
+            >
+              {subscription.status === 'paused' ? (
+                <div className="space-y-3">
+                  <p className="text-[13px] text-ink-muted">
+                    Paused: excluded from recurring spend and forecasts, and no renewal reminders are planned.
+                  </p>
+                  <Button variant="primary" loading={resume.isPending} onClick={() => resume.mutate()}>
+                    Resume subscription
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <Field label="Why pause it?" hint="Optional. Kept in the audit log.">
+                    {({ id }) => (
+                      <Input id={id} value={pauseReason} onChange={(event) => setPauseReason(event.target.value)} />
+                    )}
+                  </Field>
+                  <Button variant="secondary" loading={pause.isPending} onClick={() => pause.mutate()}>
+                    Pause subscription
+                  </Button>
+                </div>
+              )}
+              {pause.error instanceof ApiError ? (
+                <p role="alert" className="mt-2 text-[13px] text-[color:var(--color-danger)]">{pause.error.message}</p>
+              ) : null}
+              {resume.error instanceof ApiError ? (
+                <p role="alert" className="mt-2 text-[13px] text-[color:var(--color-danger)]">{resume.error.message}</p>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {subscription.notes ? (
+            <Card title="Notes">
+              <p className="whitespace-pre-wrap text-[13px] text-ink">{subscription.notes}</p>
+            </Card>
+          ) : null}
 
           <Card
             title="Renewal schedule"

@@ -361,9 +361,24 @@ export const bulkUpdateSubscriptionsSchema = z.object({
   personalOrBusiness: z.enum(PERSONAL_OR_BUSINESS).optional(),
 });
 
+export const pauseSubscriptionSchema = z
+  .object({
+    reason: z.string().trim().max(300).optional(),
+  })
+  // Pausing needs no payload; an empty POST must not be a validation error.
+  .default({});
+
 export const snoozeReminderSchema = z.object({
   snoozeUntil: isoDate,
   reason: z.string().trim().max(300).optional(),
+});
+
+/** A reminder rule is created by a person; defaults are seeded separately. */
+export const createReminderRuleSchema = z.object({
+  eventType: z.enum(REMINDER_EVENT_TYPES),
+  daysBefore: z.number().int().min(0).max(365),
+  channel: z.enum(REMINDER_CHANNELS),
+  enabled: z.boolean().default(false),
 });
 
 export const markReminderReviewedSchema = z.object({

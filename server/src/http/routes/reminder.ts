@@ -1,8 +1,9 @@
 import { Router } from 'express';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
+  createReminderRuleSchema,
   idParamSchema,
   markReminderReviewedSchema,
   REMINDER_EVENT_LABELS,
@@ -12,7 +13,7 @@ import {
 
 import type { Services } from '../../container.js';
 import { isUniqueViolation } from '../../db/pg-error.js';
-import { reminderRules } from '../../db/schema.js';
+import { emailMessages, reminderRules } from '../../db/schema.js';
 import { conflict, notFound } from '../../errors.js';
 import { asyncHandler, requirePermission } from '../middleware.js';
 import { validate } from '../validate.js';
@@ -42,8 +43,25 @@ export function reminderRouter(services: Services): Router {
   router.get(
     '/',
     asyncHandler(async (req, res) => {
-      const rules = await services.organizations.listReminderRules(req.organization!.id);
-      const settings = await services.organizations.getSettings(req.organization!.id);
+      const organizationId = req.organization!.id;
+      const [rules, settings, outbox] = await Promise.all([
+        services.organizations.listReminderRules(organizationId),
+        services.organizations.getSettings(organizationId),
+        services.db
+          .select({
+            id: emailMessages.id,
+            recipient: emailMessages.toAddress,
+            subject: emailMessages.subject,
+            status: emailMessages.status,
+            errorMessage: emailMessages.safeFailureMessage,
+            createdAt: emailMessages.createdAt,
+            sentAt: emailMessages.sentAt,
+          })
+          .from(emailMessages)
+          .where(eq(emailMessages.organizationId, organizationId))
+          .orderBy(desc(emailMessages.createdAt))
+          .limit(10),
+      ]);
       res.json({
         rules: rules.map((rule) => ({
           id: rule.id,
@@ -56,8 +74,92 @@ export function reminderRouter(services: Services): Router {
           quietHours: rule.quietHours ?? null,
         })),
         settings,
+        email: {
+          provider: services.emailAdapter.name,
+          deliversMessages: services.emailAdapter.deliversMessages,
+          detail: services.emailAdapter.deliversMessages
+            ? 'Email is sent through the configured provider. "Sent" means the provider accepted the message, not that it reached the inbox.'
+            : 'Email delivery is not configured. In-app reminders still work; nothing is emailed and nothing claims to be.',
+          setupHint: services.emailAdapter.setupHint,
+        },
+        outbox: outbox.map((row) => ({
+          ...row,
+          createdAt: row.createdAt.toISOString(),
+          sentAt: row.sentAt?.toISOString() ?? null,
+        })),
         emailConfigured: services.emailAdapter.deliversMessages,
+        note: 'An email is only ever recorded as sent when the provider accepted it. RenewRadar does not receive delivery receipts.',
       });
+    }),
+  );
+
+  /**
+   * Add a rule. `(organization, event type, days before, channel)` is unique,
+   * so a duplicate is an explicit 409 instead of a silent second row.
+   */
+  router.post(
+    '/',
+    requirePermission('reminder.manage'),
+    validate({ body: createReminderRuleSchema }),
+    asyncHandler(async (req, res) => {
+      const body = req.body as {
+        eventType: string;
+        daysBefore: number;
+        channel: string;
+        enabled: boolean;
+      };
+      try {
+        const inserted = await services.db
+          .insert(reminderRules)
+          .values({
+            organizationId: req.organization!.id,
+            eventType: body.eventType,
+            daysBefore: body.daysBefore,
+            channel: body.channel,
+            enabled: body.enabled,
+          })
+          .returning();
+        const rule = inserted[0]!;
+
+        await services.audit.record({
+          organizationId: req.organization!.id,
+          actorUserId: req.principal!.user.id,
+          action: 'settings.reminder_rule_created',
+          entityType: 'reminder_rule',
+          entityId: rule.id,
+          metadata: {
+            eventType: rule.eventType,
+            daysBefore: rule.daysBefore,
+            channel: rule.channel,
+            enabled: rule.enabled,
+          },
+          requestId: req.requestId,
+        });
+
+        const scheduled = rule.enabled
+          ? await services.reminders.scheduleDueReminders(req.organization!.id)
+          : { created: 0 };
+        res.status(201).json({
+          rule: {
+            id: rule.id,
+            eventType: rule.eventType,
+            eventTypeLabel:
+              REMINDER_EVENT_LABELS[rule.eventType as keyof typeof REMINDER_EVENT_LABELS] ?? rule.eventType,
+            daysBefore: rule.daysBefore,
+            channel: rule.channel,
+            enabled: rule.enabled,
+            quietHours: rule.quietHours ?? null,
+          },
+          remindersPlanned: scheduled.created,
+        });
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          throw conflict(
+            'A rule for that event, lead time and channel already exists. Edit the existing rule instead.',
+          );
+        }
+        throw error;
+      }
     }),
   );
 
@@ -171,6 +273,7 @@ export function reminderRouter(services: Services): Router {
 
   router.post(
     '/logs/:reminderId/snooze',
+    requirePermission('decision.record'),
     validate({ params: reminderParams, body: snoozeReminderSchema }),
     asyncHandler(async (req, res) => {
       const body = req.body as { snoozeUntil: string };
@@ -194,6 +297,7 @@ export function reminderRouter(services: Services): Router {
 
   router.post(
     '/logs/:reminderId/reviewed',
+    requirePermission('decision.record'),
     validate({ params: reminderParams, body: markReminderReviewedSchema }),
     asyncHandler(async (req, res) => {
       const body = req.body as { reviewed: boolean };

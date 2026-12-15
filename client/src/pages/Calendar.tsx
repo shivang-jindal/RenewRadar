@@ -14,19 +14,26 @@ import {
 } from '@renewradar/shared';
 
 import { api, apiDownload, ApiError } from '../lib/api';
-import { formatMoney } from '../lib/format';
+import { addDaysIso, formatMoney } from '../lib/format';
 import { usePermission, useSession } from '../lib/session';
 import {
   Button,
   Card,
+  Checkbox,
   EmptyState,
   ErrorState,
+  Input,
   PageHeader,
   Select,
 } from '../components/ui';
 
 function firstOfMonth(date: string): string {
   return `${date.slice(0, 7)}-01`;
+}
+
+function lastOfMonth(date: string): string {
+  const [year, month] = date.split('-').map(Number);
+  return new Date(Date.UTC(year ?? 1970, month ?? 1, 0)).toISOString().slice(0, 10);
 }
 
 function addMonths(isoDate: string, months: number): string {
@@ -45,6 +52,7 @@ export function CalendarPage() {
   const [categoryId, setCategoryId] = useState('');
   const [status, setStatus] = useState('all');
   const [eventType, setEventType] = useState('all');
+  const [showEmptyDays, setShowEmptyDays] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
   const categories = useQuery({
@@ -89,6 +97,13 @@ export function CalendarPage() {
     return result;
   }, [from, to]);
 
+  // A 90-day range has ~90 mostly empty cards. By default only days that
+  // actually carry an event are rendered; the toggle brings the full range back.
+  const visibleDays = useMemo(
+    () => (showEmptyDays ? days : days.filter((day) => (byDate.get(day) ?? []).length > 0)),
+    [days, byDate, showEmptyDays],
+  );
+
   return (
     <>
       <PageHeader
@@ -118,24 +133,54 @@ export function CalendarPage() {
 
       <Card className="mb-4">
         <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setFrom(firstOfMonth(today));
+                setTo(lastOfMonth(today));
+              }}
+            >
+              This month
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setFrom(today);
+                setTo(addDaysIso(today, 29));
+              }}
+            >
+              Next 30 days
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setFrom(today);
+                setTo(addDaysIso(today, 89));
+              }}
+            >
+              Next 90 days
+            </Button>
+          </div>
           <div>
             <label htmlFor="calendar-from" className="mb-1 block text-xs font-medium text-ink-muted">From</label>
-            <input
+            <Input
               id="calendar-from"
               type="date"
               value={from}
               onChange={(event) => setFrom(event.target.value)}
-              className="h-10 rounded-lg border border-line-strong px-3 text-sm"
             />
           </div>
           <div>
             <label htmlFor="calendar-to" className="mb-1 block text-xs font-medium text-ink-muted">To</label>
-            <input
+            <Input
               id="calendar-to"
               type="date"
               value={to}
               onChange={(event) => setTo(event.target.value)}
-              className="h-10 rounded-lg border border-line-strong px-3 text-sm"
             />
           </div>
           <div>
@@ -165,7 +210,20 @@ export function CalendarPage() {
               ))}
             </Select>
           </div>
+          <div className="pb-2">
+            <Checkbox
+              label="Show empty days"
+              checked={showEmptyDays}
+              onChange={(event) => setShowEmptyDays(event.target.checked)}
+            />
+          </div>
         </div>
+        {calendar.data ? (
+          <p className="mt-2 text-xs text-ink-subtle">
+            {calendar.data.events.length} event{calendar.data.events.length === 1 ? '' : 's'} in this
+            range, shown in {calendar.data.timezone}.
+          </p>
+        ) : null}
         {exportError ? (
           <p role="alert" className="mt-2 text-[13px] text-[color:var(--color-danger)]">{exportError}</p>
         ) : null}
@@ -189,9 +247,9 @@ export function CalendarPage() {
         </Card>
       ) : null}
 
-      {days.length > 0 ? (
+      {visibleDays.length > 0 ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {days.map((day) => {
+          {visibleDays.map((day) => {
             const events = byDate.get(day) ?? [];
             return (
               <Card key={day}>

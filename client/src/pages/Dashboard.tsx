@@ -52,8 +52,22 @@ export function DashboardPage() {
         }
       />
 
-      <div className="space-y-4">
-        <Card title="Monthly recurring spend" description={data?.currencyGroupingNotice}>
+      <div className="space-y-5">
+        <div className="dashboard-hero rounded-[1.25rem] p-5 sm:p-7">
+          <p className="dashboard-kicker">Your renewal outlook</p>
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="text-2xl">A calmer view of what is coming next.</h2>
+              <p className="mt-2 max-w-xl text-sm text-ink-muted">
+                {data?.renewals.next7Days.length ?? 0} renewal{(data?.renewals.next7Days.length ?? 0) === 1 ? '' : 's'} due this week, with decisions kept in your hands.
+              </p>
+            </div>
+            <Link to={`/${activeOrganizationId}/subscriptions`} className="rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white no-underline shadow-sm transition hover:bg-brand-600">
+              Review subscriptions →
+            </Link>
+          </div>
+        </div>
+        <Card title="Monthly recurring spend" description={data?.currencyGroupingNotice} className="dashboard-feature-card">
           <CurrencyAmounts
             amounts={data?.monthlyRecurringByCurrency ?? []}
             format={formatMoney}

@@ -19,6 +19,7 @@ import { importRouter } from './import.js';
 import { integrationRouter } from './integrations.js';
 import { organizationRouter } from './organization.js';
 import { reminderRouter } from './reminder.js';
+import { reportRouter } from './report.js';
 import { subscriptionRouter } from './subscriptions.js';
 
 export function createApiRouter(services: Services): Router {
@@ -64,6 +65,7 @@ export function createApiRouter(services: Services): Router {
   organizationScoped.use('/exports', exportRouter(services));
   organizationScoped.use('/integrations', integrationRouter(services));
   organizationScoped.use('/dashboard', dashboardRouter(services));
+  organizationScoped.use('/reports', reportRouter(services));
   organizationScoped.use('/', organizationRouter(services));
 
   router.use('/:organizationId', organizationScoped);

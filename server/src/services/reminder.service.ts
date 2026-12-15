@@ -16,12 +16,11 @@
  *    reminder keeps its original idempotency key.
  */
 
-import { and, asc, desc, eq, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 
 import type { Paginated, ReminderLogView } from '@renewradar/shared';
 import {
   addDaysIso,
-  daysBetweenIso,
   minutesSinceMidnightInZone,
   producesRenewalReminder,
   REMINDER_EVENT_LABELS,
@@ -455,29 +454,6 @@ export class ReminderService {
       total,
       totalPages: Math.max(1, Math.ceil(total / query.pageSize)),
     };
-  }
-
-  /** Reminders that are due to surface in the app right now. */
-  async dueNow(organizationId: string, today: string, limit = 50): Promise<ReminderLogView[]> {
-    const rows = await this.db
-      .select({ id: reminderLogs.id, targetDate: reminderLogs.targetDate, status: reminderLogs.status })
-      .from(reminderLogs)
-      .where(
-        and(
-          eq(reminderLogs.organizationId, organizationId),
-          eq(reminderLogs.status, 'queued'),
-          lte(reminderLogs.targetDate, addDaysIso(today, 30)),
-        ),
-      )
-      .orderBy(asc(reminderLogs.targetDate))
-      .limit(limit);
-
-    const visible = rows.filter((row) => daysBetweenIso(row.targetDate, today) <= 0 || row.targetDate <= today);
-    return visible.length > 0
-      ? (await this.listLogs(organizationId, { page: 1, pageSize: visible.length })).items.filter((item) =>
-          visible.some((entry) => entry.id === item.id),
-        )
-      : [];
   }
 
   async snooze(

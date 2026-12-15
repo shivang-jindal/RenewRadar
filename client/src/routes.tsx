@@ -11,6 +11,7 @@ import { CategoriesPage } from './pages/Categories';
 import { CreateOrganizationPage } from './pages/CreateOrganization';
 import { DashboardPage } from './pages/Dashboard';
 import { ImportsPage } from './pages/Imports';
+import { InsightsPage } from './pages/Insights';
 import { IntegrationsPage } from './pages/Integrations';
 import { LoginPage } from './pages/Login';
 import { NotFoundPage } from './pages/NotFound';
@@ -90,6 +91,7 @@ function OrganizationLayout() {
         <Route path="subscriptions/:subscriptionId" element={<SubscriptionDetailPage />} />
         <Route path="subscriptions/:subscriptionId/edit" element={<SubscriptionEditorPage />} />
         <Route path="calendar" element={<CalendarPage />} />
+        <Route path="insights" element={<InsightsPage />} />
         <Route path="reminders" element={<RemindersPage />} />
         <Route path="reminders/due" element={<RemindersDuePage />} />
         <Route path="budgets" element={<BudgetsPage />} />

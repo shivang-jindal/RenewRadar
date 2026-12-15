@@ -11,7 +11,14 @@ import { eq } from 'drizzle-orm';
 import { addDaysIso, todayIso } from '@renewradar/shared';
 
 import { subscriptionPriceHistory } from '../src/db/schema.js';
-import { createTestContext, seedTenant, subscriptionInput, type SeededTenant, type TestContext } from './harness.js';
+import {
+  createTestContext,
+  enableRenewalReminders,
+  seedTenant,
+  subscriptionInput,
+  type SeededTenant,
+  type TestContext,
+} from './harness.js';
 
 let context: TestContext;
 let tenantA: SeededTenant;
@@ -412,6 +419,93 @@ describe('archiving', () => {
     expect(
       (await context.services.subscriptions.get(tenantA.organization.id, subscription.id)).archivedAt,
     ).toBeNull();
+  });
+});
+
+describe('pausing and resuming', () => {
+  const pause = (subscription: { id: string }, tenant: SeededTenant = tenantA) =>
+    context.services.subscriptions.pause({
+      organizationId: tenant.organization.id,
+      actorUserId: tenant.user.id,
+      subscriptionId: subscription.id,
+      reason: 'Test pause',
+    });
+  const resume = (subscription: { id: string }, tenant: SeededTenant = tenantA) =>
+    context.services.subscriptions.resume({
+      organizationId: tenant.organization.id,
+      actorUserId: tenant.user.id,
+      subscriptionId: subscription.id,
+    });
+
+  it('skips queued reminders while paused and brings them back on resume', async () => {
+    const tenant = await seedTenant(context, {
+      email: 'pause@test.local',
+      organizationName: 'Pause Co',
+      timezone: 'UTC',
+    });
+    await enableRenewalReminders(context, tenant);
+    const subscription = await create(tenant, {
+      name: 'Pause Me',
+      startDate: today,
+      nextRenewalDate: addDaysIso(today, 12),
+      ownerUserId: tenant.user.id,
+    });
+
+    const planned = await context.services.reminders.scheduleDueReminders(tenant.organization.id);
+    expect(planned.created).toBeGreaterThanOrEqual(1);
+
+    const paused = await pause(subscription, tenant);
+    expect(paused.subscription.status).toBe('paused');
+    expect(paused.skippedReminders).toBeGreaterThanOrEqual(1);
+
+    const whilePaused = await context.services.reminders.listLogs(tenant.organization.id, {
+      page: 1,
+      pageSize: 100,
+      subscriptionId: subscription.id,
+      status: 'queued',
+    });
+    expect(whilePaused.items).toHaveLength(0);
+
+    const resumed = await resume(subscription, tenant);
+    expect(resumed.status).toBe('active');
+    expect(resumed.requeuedReminders).toBeGreaterThanOrEqual(1);
+
+    const afterResume = await context.services.reminders.listLogs(tenant.organization.id, {
+      page: 1,
+      pageSize: 100,
+      subscriptionId: subscription.id,
+      status: 'queued',
+    });
+    expect(afterResume.items.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('restores a trial subscription to trial when its trial end is still ahead', async () => {
+    const subscription = await create(tenantA, {
+      name: 'Trial Pause',
+      status: 'trial',
+      startDate: today,
+      nextRenewalDate: addDaysIso(today, 10),
+      trialEndDate: addDaysIso(today, 10),
+    });
+    await pause(subscription);
+    const resumed = await resume(subscription);
+    expect(resumed.status).toBe('trial');
+  });
+
+  it('refuses impossible transitions instead of guessing', async () => {
+    const cancelled = await create(tenantA, { name: 'Cancelled Pause', status: 'cancelled' });
+    await expect(pause(cancelled)).rejects.toThrow(/cannot be paused/i);
+
+    const active = await create(tenantA, { name: 'Active Pause' });
+    await expect(resume(active)).rejects.toThrow(/only a paused subscription/i);
+
+    await pause(active);
+    await expect(pause(active)).rejects.toThrow(/already paused/i);
+  });
+
+  it('never crosses a tenant boundary', async () => {
+    const subscription = await create(tenantA, { name: 'Not Yours' });
+    await expect(pause(subscription, tenantB)).rejects.toThrow(/not found/i);
   });
 });
 

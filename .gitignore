@@ -9,5 +9,6 @@ build/
 coverage/
 playwright-report/
 test-results/
+.codex-test-temp/
 .DS_Store
 Thumbs.db

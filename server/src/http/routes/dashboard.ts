@@ -51,11 +51,8 @@ export function dashboardRouter(services: Services): Router {
         day: '2-digit',
       }).format(new Date());
 
-      res.json({
-        items: await services.reminders.dueNow(req.organization!.id, today),
-        timezone: settings.timezone,
-        emailConfigured: services.emailAdapter.deliversMessages,
-      });
+      const agenda = await services.reports.dueAgenda(req.organization!.id, today);
+      res.json({ ...agenda, emailConfigured: services.emailAdapter.deliversMessages });
     }),
   );
 

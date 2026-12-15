@@ -10,7 +10,7 @@
  *  - every query is scoped by `organization_id`, so a foreign id is a 404.
  */
 
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 
 import type {
   DecisionEntry,
@@ -49,7 +49,7 @@ import {
   subscriptions,
   users,
 } from '../db/schema.js';
-import { badRequest, notFound, unprocessable } from '../errors.js';
+import { badRequest, conflict, notFound, unprocessable } from '../errors.js';
 import type { AuditService } from './audit.service.js';
 
 export interface SubscriptionInput {
@@ -198,6 +198,9 @@ export class SubscriptionService {
         ownerUserId: subscriptions.ownerUserId,
         ownerName: ownerNameSql,
         paymentMethodLabel: subscriptions.paymentMethodLabel,
+        vendorUrl: subscriptions.vendorUrl,
+        cancellationUrl: subscriptions.cancellationUrl,
+        notes: subscriptions.notes,
         personalOrBusiness: subscriptions.personalOrBusiness,
         updatedAt: subscriptions.updatedAt,
         archivedAt: subscriptions.archivedAt,
@@ -260,6 +263,9 @@ export class SubscriptionService {
         ownerUserId: subscriptions.ownerUserId,
         ownerName: ownerNameSql,
         paymentMethodLabel: subscriptions.paymentMethodLabel,
+        vendorUrl: subscriptions.vendorUrl,
+        cancellationUrl: subscriptions.cancellationUrl,
+        notes: subscriptions.notes,
         personalOrBusiness: subscriptions.personalOrBusiness,
         updatedAt: subscriptions.updatedAt,
         archivedAt: subscriptions.archivedAt,
@@ -625,7 +631,148 @@ export class SubscriptionService {
   }
 
   /**
-   * Record a keep / review / downgrade / cancel-planned / cancelled decision.
+   * Pause a live subscription.
+   *
+   * A pause is a local record, never a vendor action: RenewRadar cannot pause
+   * billing at the provider. While paused the subscription is excluded from
+   * recurring spend, forecasts and ordinary renewal reminders, and every
+   * pending reminder is marked `skipped` (history is kept, not deleted). The
+   * user still has to pause or cancel with the vendor themselves.
+   */
+  async pause(input: {
+    organizationId: string;
+    actorUserId: string;
+    subscriptionId: string;
+    reason?: string | null;
+    requestId?: string | null;
+  }): Promise<{ subscription: typeof subscriptions.$inferSelect; skippedReminders: number }> {
+    const existing = await this.get(input.organizationId, input.subscriptionId);
+    if (existing.archivedAt) {
+      throw unprocessable('Restore the subscription before pausing it.');
+    }
+    if (existing.status === 'cancelled') {
+      throw unprocessable('A cancelled subscription cannot be paused.');
+    }
+    if (existing.status === 'paused') {
+      throw conflict('This subscription is already paused.');
+    }
+
+    const result = await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .update(subscriptions)
+        .set({ status: 'paused', updatedAt: new Date() })
+        .where(
+          and(eq(subscriptions.id, input.subscriptionId), eq(subscriptions.organizationId, input.organizationId)),
+        )
+        .returning();
+      const row = rows[0];
+      if (!row) throw notFound('Subscription');
+
+      const skipped = await tx
+        .update(reminderLogs)
+        .set({ status: 'skipped', safeFailureMessage: 'The subscription was paused.' })
+        .where(
+          and(
+            eq(reminderLogs.organizationId, input.organizationId),
+            eq(reminderLogs.subscriptionId, input.subscriptionId),
+            eq(reminderLogs.status, 'queued'),
+          ),
+        )
+        .returning({ id: reminderLogs.id });
+
+      return { row, skipped: skipped.length };
+    });
+
+    await this.audit.record({
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: 'subscription.paused',
+      entityType: 'subscription',
+      entityId: input.subscriptionId,
+      metadata: {
+        reason: input.reason ?? null,
+        skippedReminders: result.skipped,
+        previousStatus: existing.status,
+      },
+      requestId: input.requestId ?? null,
+    });
+
+    return { subscription: result.row, skippedReminders: result.skipped };
+  }
+
+  /**
+   * Resume a paused subscription.
+   *
+   * The status returns to `trial` when the recorded trial end is still in the
+   * future, otherwise to `active`. The caller re-plans reminders afterwards.
+   */
+  async resume(input: {
+    organizationId: string;
+    actorUserId: string;
+    subscriptionId: string;
+    requestId?: string | null;
+  }): Promise<{
+    subscription: typeof subscriptions.$inferSelect;
+    status: SubscriptionStatus;
+    requeuedReminders: number;
+  }> {
+    const existing = await this.get(input.organizationId, input.subscriptionId);
+    if (existing.archivedAt) {
+      throw unprocessable('Restore the subscription before resuming it.');
+    }
+    if (existing.status !== 'paused') {
+      throw conflict('Only a paused subscription can be resumed.');
+    }
+
+    const today = todayIn(existing.timezone ?? 'UTC');
+    const status: SubscriptionStatus =
+      existing.trialEndDate && existing.trialEndDate >= today ? 'trial' : 'active';
+
+    const result = await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .update(subscriptions)
+        .set({ status, updatedAt: new Date() })
+        .where(
+          and(eq(subscriptions.id, input.subscriptionId), eq(subscriptions.organizationId, input.organizationId)),
+        )
+        .returning();
+      const row = rows[0];
+      if (!row) throw notFound('Subscription');
+
+      // Reminders dropped by *this* pause come back when their target date is
+      // still ahead. Rows skipped for any other reason (archived, edited) keep
+      // their state, so a resume never resurrects an obsolete reminder.
+      const requeued = await tx
+        .update(reminderLogs)
+        .set({ status: 'queued', safeFailureMessage: null })
+        .where(
+          and(
+            eq(reminderLogs.organizationId, input.organizationId),
+            eq(reminderLogs.subscriptionId, input.subscriptionId),
+            eq(reminderLogs.status, 'skipped'),
+            eq(reminderLogs.safeFailureMessage, 'The subscription was paused.'),
+            gte(reminderLogs.targetDate, today),
+          ),
+        )
+        .returning({ id: reminderLogs.id });
+
+      return { row, requeued: requeued.length };
+    });
+
+    await this.audit.record({
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: 'subscription.resumed',
+      entityType: 'subscription',
+      entityId: input.subscriptionId,
+      metadata: { status, requeuedReminders: result.requeued },
+      requestId: input.requestId ?? null,
+    });
+
+    return { subscription: result.row, status, requeuedReminders: result.requeued };
+  }
+
+  /** Record a keep / review / downgrade / cancel-planned / cancelled decision.
    *
    * `cancel_planned` moves the subscription to the distinct
    * `cancel_planned` status; it never marks anything cancelled. Only the
@@ -954,6 +1101,9 @@ interface ListRow {
   ownerUserId: string | null;
   ownerName: string | null;
   paymentMethodLabel: string | null;
+  vendorUrl: string | null;
+  cancellationUrl: string | null;
+  notes: string | null;
   personalOrBusiness: string;
   updatedAt: Date;
   archivedAt: Date | null;
@@ -992,6 +1142,9 @@ export function toListItem(row: ListRow, today: string): SubscriptionListItem {
     ownerUserId: row.ownerUserId,
     ownerName: row.ownerName,
     paymentMethodLabel: row.paymentMethodLabel,
+    vendorUrl: row.vendorUrl,
+    cancellationUrl: row.cancellationUrl,
+    notes: row.notes,
     personalOrBusiness: row.personalOrBusiness as SubscriptionListItem['personalOrBusiness'],
     latestDecision,
     markedForReview: latestDecision !== null && OPEN_DECISIONS.includes(latestDecision),

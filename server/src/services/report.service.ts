@@ -11,15 +11,29 @@
 
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 
-import type { DashboardSummary } from '@renewradar/shared';
+import type {
+  DashboardSummary,
+  RenewalAgenda,
+  RenewalAgendaItem,
+  SpendForecastMonth,
+  SpendInsights,
+} from '@renewradar/shared';
 import {
+  anchorDayOf,
   daysBetweenIso,
   groupByCurrency,
+  INTERVAL_UNIT_LABELS,
+  INTERVAL_UNITS,
   monthlyEquivalentMinor,
+  nextRenewalDate as nextRenewal,
   priceDelta,
+  producesRenewalReminder,
+  REMINDER_EVENT_LABELS,
   type Decision,
   type IntervalUnit,
   type PriceSource,
+  type ReminderEventType,
+  type SubscriptionStatus,
 } from '@renewradar/shared';
 
 import type { AppDatabase } from '../db/client.js';
@@ -214,48 +228,7 @@ export class ReportService {
     ).sort((a, b) => a.nextRenewalDate.localeCompare(b.nextRenewalDate));
 
     /* ---------------- spend by category ---------------- */
-    const categoryNames = await this.db
-      .select({ id: categories.id, name: categories.name, colorToken: categories.colorToken })
-      .from(categories)
-      .where(eq(categories.organizationId, organizationId));
-
-    const byCategory = new Map<string, Array<{ currency: string; amountMinor: number }>>();
-    const uncategorized: Array<{ currency: string; amountMinor: number }> = [];
-    for (const row of billed) {
-      const entry = {
-        currency: row.currency,
-        amountMinor: monthlyEquivalentMinor({
-          amountMinor: row.amountMinor,
-          unit: row.intervalUnit as IntervalUnit,
-          intervalCount: row.intervalCount,
-        }),
-      };
-      const key = row.categoryId ?? '__none__';
-      const list = byCategory.get(key) ?? [];
-      list.push(entry);
-      byCategory.set(key, list);
-    }
-
-    const spendByCategory = [
-      ...categoryNames.map((category) => ({
-        categoryId: category.id,
-        categoryName: category.name,
-        colorToken: category.colorToken as string | null,
-        monthlyByCurrency: groupByCurrency(byCategory.get(category.id) ?? []),
-      })),
-      {
-        categoryId: null,
-        categoryName: 'Uncategorized',
-        colorToken: null,
-        monthlyByCurrency: groupByCurrency(uncategorized),
-      },
-    ]
-      .filter((entry) => entry.monthlyByCurrency.length > 0)
-      .sort((a, b) => {
-        const aMax = a.monthlyByCurrency[0]?.amountMinor ?? 0;
-        const bMax = b.monthlyByCurrency[0]?.amountMinor ?? 0;
-        return bMax - aMax;
-      });
+    const spendByCategory = await this.categorySpend(organizationId, billed);
 
     return {
       monthlyRecurringByCurrency,
@@ -405,4 +378,344 @@ export class ReportService {
       };
     });
   }
+
+  /**
+   * Renewal agenda ("what is due").
+   *
+   * One row per dated commitment derived from the saved subscriptions - the
+   * next renewal, a trial end or a cancellation deadline - split into overdue,
+   * the next 30 days and the rest of the 90-day horizon. RenewRadar cannot see
+   * whether a vendor actually charged, so a passed date is labelled as such and
+   * never as a failed payment.
+   */
+  async dueAgenda(
+    organizationId: string,
+    today: string,
+  ): Promise<Omit<RenewalAgenda, 'emailConfigured'>> {
+    const upcomingDays = 30;
+    const laterDays = 90;
+
+    const rows = await this.db
+      .select({
+        id: subscriptions.id,
+        name: subscriptions.name,
+        vendorName: subscriptions.vendorName,
+        status: subscriptions.status,
+        nextRenewalDate: subscriptions.nextRenewalDate,
+        trialEndDate: subscriptions.trialEndDate,
+        cancellationDeadline: subscriptions.cancellationDeadline,
+        amountMinor: subscriptions.amountMinor,
+        currency: subscriptions.currency,
+      })
+      .from(subscriptions)
+      .where(and(eq(subscriptions.organizationId, organizationId), isNull(subscriptions.archivedAt)))
+      .orderBy(asc(subscriptions.nextRenewalDate));
+
+    const items: RenewalAgendaItem[] = [];
+    for (const row of rows) {
+      // Paused and cancelled subscriptions have no live dates. A *planned*
+      // cancellation still does: the user has to act before it renews.
+      if (row.status === 'paused' || row.status === 'cancelled') continue;
+      const status = row.status as SubscriptionStatus;
+
+      const push = (eventType: ReminderEventType, dueDate: string | null) => {
+        if (!dueDate) return;
+        items.push({
+          subscriptionId: row.id,
+          name: row.name,
+          vendorName: row.vendorName,
+          eventType,
+          eventTypeLabel: REMINDER_EVENT_LABELS[eventType],
+          dueDate,
+          daysUntil: daysBetweenIso(today, dueDate),
+          amountMinor: row.amountMinor,
+          currency: row.currency,
+          status,
+        });
+      };
+
+      if (producesRenewalReminder(status)) push('renewal', row.nextRenewalDate);
+      // A trial that already ended is history unless the subscription is still
+      // recorded as a trial (in which case the missed end date is important).
+      if (status === 'trial' || (row.trialEndDate && row.trialEndDate >= today)) {
+        push('trial_end', row.trialEndDate);
+      }
+      // A missed deadline stays visible for a planned cancellation; for
+      // everything else only a future deadline is actionable.
+      if (
+        row.cancellationDeadline &&
+        (row.cancellationDeadline >= today || status === 'cancel_planned')
+      ) {
+        push('cancellation_deadline', row.cancellationDeadline);
+      }
+    }
+
+    items.sort(
+      (a, b) =>
+        a.dueDate.localeCompare(b.dueDate) ||
+        a.name.localeCompare(b.name) ||
+        a.eventType.localeCompare(b.eventType),
+    );
+
+    const organization = (
+      await this.db
+        .select({ timezone: organizations.timezone })
+        .from(organizations)
+        .where(eq(organizations.id, organizationId))
+        .limit(1)
+    )[0];
+
+    return {
+      asOf: today,
+      timezone: organization?.timezone ?? 'UTC',
+      overdue: items.filter((item) => item.daysUntil < 0),
+      upcoming: items.filter((item) => item.daysUntil >= 0 && item.daysUntil <= upcomingDays),
+      later: items.filter((item) => item.daysUntil > upcomingDays && item.daysUntil <= laterDays),
+      upcomingDays,
+      laterDays,
+      note: 'Dates come from the subscriptions you recorded. RenewRadar cannot see whether a vendor actually charged you, and a passed date does not mean a payment failed.',
+    };
+  }
+
+  /**
+   * Spend insights (Part E / E3.1, E3.7).
+   *
+   * Everything is derived from saved rows. Amounts are grouped per currency and
+   * the forecast is explicitly an estimate of future renewals at today's price
+   * and cadence, not a bill.
+   */
+  async spendInsights(organizationId: string, today: string): Promise<SpendInsights> {
+    const organization = (
+      await this.db
+        .select({ timezone: organizations.timezone })
+        .from(organizations)
+        .where(eq(organizations.id, organizationId))
+        .limit(1)
+    )[0];
+
+    const all = await this.db
+      .select({
+        id: subscriptions.id,
+        name: subscriptions.name,
+        vendorName: subscriptions.vendorName,
+        categoryId: subscriptions.categoryId,
+        amountMinor: subscriptions.amountMinor,
+        currency: subscriptions.currency,
+        intervalUnit: subscriptions.intervalUnit,
+        intervalCount: subscriptions.intervalCount,
+        startDate: subscriptions.startDate,
+        nextRenewalDate: subscriptions.nextRenewalDate,
+        status: subscriptions.status,
+        archivedAt: subscriptions.archivedAt,
+      })
+      .from(subscriptions)
+      .where(eq(subscriptions.organizationId, organizationId))
+      .orderBy(asc(subscriptions.nextRenewalDate));
+
+    const billed = all.filter(
+      (row) => row.archivedAt === null && (BILLED as readonly string[]).includes(row.status),
+    );
+    const monthlyOf = (row: (typeof billed)[number]) =>
+      monthlyEquivalentMinor({
+        amountMinor: row.amountMinor,
+        unit: row.intervalUnit as IntervalUnit,
+        intervalCount: row.intervalCount,
+      });
+
+    const monthlyByCurrency = groupByCurrency(
+      billed.map((row) => ({ currency: row.currency, amountMinor: monthlyOf(row) })),
+    );
+    const annualizedByCurrency = monthlyByCurrency.map((entry) => ({
+      currency: entry.currency,
+      amountMinor: entry.amountMinor * 12,
+    }));
+
+    const byCadence = INTERVAL_UNITS.flatMap((unit) => {
+      const rows = billed.filter((row) => row.intervalUnit === unit);
+      if (rows.length === 0) return [];
+      return [
+        {
+          intervalUnit: unit,
+          label: INTERVAL_UNIT_LABELS[unit],
+          subscriptionCount: rows.length,
+          monthlyByCurrency: groupByCurrency(
+            rows.map((row) => ({ currency: row.currency, amountMinor: monthlyOf(row) })),
+          ),
+        },
+      ];
+    });
+
+    const byCategory = await this.categorySpend(organizationId, billed);
+
+    // One ranking per currency: sorting minor units across currencies would
+    // compare amounts that are not comparable.
+    const topByCurrency = [...new Set(billed.map((row) => row.currency))]
+      .sort()
+      .map((currency) => ({
+        currency,
+        items: billed
+          .filter((row) => row.currency === currency)
+          .sort((a, b) => monthlyOf(b) - monthlyOf(a) || a.name.localeCompare(b.name))
+          .slice(0, 5)
+          .map((row) => ({
+            subscriptionId: row.id,
+            name: row.name,
+            vendorName: row.vendorName,
+            amountMinor: row.amountMinor,
+            currency: row.currency,
+            monthlyEquivalentMinor: monthlyOf(row),
+            intervalLabel: `${INTERVAL_UNIT_LABELS[row.intervalUnit as IntervalUnit]}${
+              row.intervalCount > 1 ? ` × ${row.intervalCount}` : ''
+            }`,
+            nextRenewalDate: row.nextRenewalDate,
+          })),
+      }));
+
+    /* ---------------- 6-month renewal forecast ---------------- */
+    const months = monthKeys(today, 6);
+    const horizonEnd = endOfMonth(months[months.length - 1]!);
+    const buckets = new Map<string, Map<string, number>>();
+    const counts = new Map<string, number>();
+    for (const month of months) {
+      buckets.set(month, new Map());
+      counts.set(month, 0);
+    }
+
+    for (const row of billed) {
+      if (!row.nextRenewalDate) continue;
+      const anchorDay = anchorDayOf(row.startDate);
+      let cursor: string | null = row.nextRenewalDate;
+      // Guard against a pathological cadence; 2000 steps covers decades of a
+      // weekly cadence, so a stale renewal date is still projected correctly.
+      for (let guard = 0; cursor && cursor <= horizonEnd && guard < 2000; guard += 1) {
+        if (cursor >= today) {
+          const bucket = buckets.get(cursor.slice(0, 7));
+          if (bucket) {
+            bucket.set(row.currency, (bucket.get(row.currency) ?? 0) + row.amountMinor);
+            counts.set(cursor.slice(0, 7), (counts.get(cursor.slice(0, 7)) ?? 0) + 1);
+          }
+        }
+        cursor = nextRenewal({
+          current: cursor,
+          anchorDay,
+          unit: row.intervalUnit as IntervalUnit,
+          intervalCount: row.intervalCount,
+        });
+      }
+    }
+
+    const renewalForecast: SpendForecastMonth[] = months.map((month) => ({
+      month,
+      label: monthLabel(month),
+      renewalCount: counts.get(month) ?? 0,
+      byCurrency: [...(buckets.get(month) ?? new Map<string, number>()).entries()]
+        .map(([currency, amountMinor]) => ({ currency, amountMinor }))
+        .sort((a, b) => a.currency.localeCompare(b.currency)),
+    }));
+
+    const priceChanges = await this.priceChangeLog(organizationId, 20);
+
+    return {
+      asOf: today,
+      timezone: organization?.timezone ?? 'UTC',
+      currencyGroupingNotice: CURRENCY_GROUPING_NOTICE,
+      monthlyByCurrency,
+      annualizedByCurrency,
+      byCadence,
+      byCategory,
+      topByCurrency,
+      renewalForecast,
+      priceChanges,
+      notes: {
+        forecast:
+          'Projects the recorded renewal dates forward with the saved cadence and today\'s price. It ignores price changes, taxes, proration and cancellations, so it is a planning estimate, not a bill.',
+        top: 'Ranked within each currency by monthly-equivalent cost. RenewRadar has no exchange rates, so currencies are never ranked against each other.',
+        priceChanges:
+          'Only price-history rows with a previous amount are listed. A currency change alone is not shown as an increase or decrease.',
+      },
+    };
+  }
+
+  /** Monthly spend per category, grouped by currency. Shared by the dashboard and insights. */
+  private async categorySpend(
+    organizationId: string,
+    rows: Array<{
+      categoryId: string | null;
+      amountMinor: number;
+      currency: string;
+      intervalUnit: string;
+      intervalCount: number;
+    }>,
+  ): Promise<
+    Array<{
+      categoryId: string | null;
+      categoryName: string;
+      colorToken: string | null;
+      monthlyByCurrency: Array<{ currency: string; amountMinor: number }>;
+    }>
+  > {
+    const categoryNames = await this.db
+      .select({ id: categories.id, name: categories.name, colorToken: categories.colorToken })
+      .from(categories)
+      .where(eq(categories.organizationId, organizationId));
+
+    const byCategory = new Map<string, Array<{ currency: string; amountMinor: number }>>();
+    for (const row of rows) {
+      const entry = {
+        currency: row.currency,
+        amountMinor: monthlyEquivalentMinor({
+          amountMinor: row.amountMinor,
+          unit: row.intervalUnit as IntervalUnit,
+          intervalCount: row.intervalCount,
+        }),
+      };
+      const key = row.categoryId ?? '__none__';
+      const list = byCategory.get(key) ?? [];
+      list.push(entry);
+      byCategory.set(key, list);
+    }
+
+    return [
+      ...categoryNames.map((category) => ({
+        categoryId: category.id,
+        categoryName: category.name,
+        colorToken: category.colorToken as string | null,
+        monthlyByCurrency: groupByCurrency(byCategory.get(category.id) ?? []),
+      })),
+      {
+        categoryId: null,
+        categoryName: 'Uncategorized',
+        colorToken: null,
+        monthlyByCurrency: groupByCurrency(byCategory.get('__none__') ?? []),
+      },
+    ]
+      .filter((entry) => entry.monthlyByCurrency.length > 0)
+      .sort((a, b) => {
+        const aMax = a.monthlyByCurrency[0]?.amountMinor ?? 0;
+        const bMax = b.monthlyByCurrency[0]?.amountMinor ?? 0;
+        return bMax - aMax;
+      });
+  }
+}
+
+/** `YYYY-MM` keys for `count` months starting with the month of `today`. */
+function monthKeys(today: string, count: number): string[] {
+  const [year = 1970, month = 1] = today.split('-').map(Number);
+  const keys: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    keys.push(new Date(Date.UTC(year, month - 1 + index, 1)).toISOString().slice(0, 7));
+  }
+  return keys;
+}
+
+/** Last calendar day of a `YYYY-MM` month. */
+function endOfMonth(month: string): string {
+  const [year = 1970, monthNumber = 1] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
+}
+
+function monthLabel(month: string): string {
+  return new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(`${month}-01T00:00:00.000Z`),
+  );
 }

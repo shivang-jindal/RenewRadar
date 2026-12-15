@@ -21,3 +21,7 @@ html[data-theme='dark'] {
   --color-brand-50: #38285b; --color-brand-100: #4a3477; --color-brand-700: #c4a6ff; --color-brand-800: #e4d7ff;
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; } }
+.dashboard-hero { background: radial-gradient(circle at 90% 20%, rgb(139 92 246 / .2), transparent 16rem), linear-gradient(135deg, #fff8f1, #f3eaff); }
+.dashboard-kicker { color: var(--color-brand-700); font-size: .7rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.dashboard-feature-card { border-color: var(--color-brand-200); }
+html[data-theme='dark'] .dashboard-hero { background: radial-gradient(circle at 90% 20%, rgb(164 124 255 / .22), transparent 16rem), linear-gradient(135deg, #282033, #33234a); }

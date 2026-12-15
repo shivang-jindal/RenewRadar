@@ -7,6 +7,7 @@ import {
   createDecisionSchema,
   createSubscriptionSchema,
   idParamSchema,
+  pauseSubscriptionSchema,
   registerAttachmentSchema,
   subscriptionListQuerySchema,
   updateSubscriptionSchema,
@@ -177,6 +178,56 @@ export function subscriptionRouter(services: Services): Router {
         await todayFor(services, req.organization!.id),
       );
       res.json({ subscription: item });
+    }),
+  );
+
+  router.post(
+    '/:subscriptionId/pause',
+    requirePermission('subscription.edit'),
+    validate({ params: subscriptionParams, body: pauseSubscriptionSchema }),
+    asyncHandler(async (req, res) => {
+      const body = req.body as { reason?: string };
+      const result = await services.subscriptions.pause({
+        organizationId: req.organization!.id,
+        actorUserId: req.principal!.user.id,
+        subscriptionId: req.params.subscriptionId as string,
+        reason: body.reason ?? null,
+        requestId: req.requestId,
+      });
+      const item = await services.subscriptions.listItem(
+        req.organization!.id,
+        req.params.subscriptionId as string,
+        await todayFor(services, req.organization!.id),
+      );
+      res.json({ subscription: item, skippedReminders: result.skippedReminders });
+    }),
+  );
+
+  router.post(
+    '/:subscriptionId/resume',
+    requirePermission('subscription.edit'),
+    validate({ params: subscriptionParams }),
+    asyncHandler(async (req, res) => {
+      const result = await services.subscriptions.resume({
+        organizationId: req.organization!.id,
+        actorUserId: req.principal!.user.id,
+        subscriptionId: req.params.subscriptionId as string,
+        requestId: req.requestId,
+      });
+      // Resuming makes the subscription billable again, so the pending
+      // reminders are re-planned from the current dates.
+      const schedule = await services.reminders.scheduleDueReminders(req.organization!.id);
+      const item = await services.subscriptions.listItem(
+        req.organization!.id,
+        req.params.subscriptionId as string,
+        await todayFor(services, req.organization!.id),
+      );
+      res.json({
+        subscription: item,
+        status: result.status,
+        remindersPlanned: schedule.created,
+        remindersRequeued: result.requeuedReminders,
+      });
     }),
   );
 

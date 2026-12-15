@@ -61,6 +61,7 @@ export function RemindersPage() {
   const { activeOrganizationId } = useSession();
   const queryClient = useQueryClient();
   const canManage = usePermission('reminder.manage');
+  const canDecide = usePermission('decision.record');
 
   const [page, setPage] = useState(1);
   const [eventType, setEventType] = useState(REMINDER_EVENT_TYPES[0] as string);
@@ -94,6 +95,9 @@ export function RemindersPage() {
         eventType,
         daysBefore: Number(daysBefore),
         channel,
+        // A rule a person just added is on; the seeded defaults stay off until
+        // someone opts in.
+        enabled: true,
       }),
     onSuccess: () => {
       setError(null);
@@ -101,6 +105,28 @@ export function RemindersPage() {
     },
     onError: (cause) => {
       setError(cause instanceof ApiError ? cause.message : 'Could not create the rule.');
+    },
+  });
+
+  const toggleRule = useMutation({
+    mutationFn: (rule: ReminderRuleView) =>
+      api.patch(`/${activeOrganizationId}/reminder-rules`, {
+        rules: [
+          {
+            id: rule.id,
+            eventType: rule.eventType,
+            daysBefore: rule.daysBefore,
+            channel: rule.channel,
+            enabled: !rule.enabled,
+          },
+        ],
+      }),
+    onSuccess: () => {
+      setError(null);
+      invalidate();
+    },
+    onError: (cause) => {
+      setError(cause instanceof ApiError ? cause.message : 'Could not change the rule.');
     },
   });
 
@@ -132,21 +158,24 @@ export function RemindersPage() {
       key: 'actions',
       header: <span className="sr-only">Actions</span>,
       align: 'right',
-      render: (row) => (
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="ghost" loading={snooze.isPending} onClick={() => snooze.mutate(row.id)}>
-            Snooze
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            loading={markReviewed.isPending}
-            onClick={() => markReviewed.mutate({ reminderId: row.id, reviewed: !row.reviewedAt })}
-          >
-            {row.reviewedAt ? 'Unmark reviewed' : 'Mark reviewed'}
-          </Button>
-        </div>
-      ),
+      render: (row) =>
+        canDecide ? (
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="ghost" loading={snooze.isPending} onClick={() => snooze.mutate(row.id)}>
+              Snooze
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={markReviewed.isPending}
+              onClick={() => markReviewed.mutate({ reminderId: row.id, reviewed: !row.reviewedAt })}
+            >
+              {row.reviewedAt ? 'Unmark reviewed' : 'Mark reviewed'}
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-ink-subtle">Read only</span>
+        ),
     },
   ];
 
@@ -166,6 +195,16 @@ export function RemindersPage() {
 
       {error ? (
         <p role="alert" className="mb-4 text-[13px] text-[color:var(--color-danger)]">{error}</p>
+      ) : null}
+
+      {data?.settings.remindersPaused ? (
+        <p className="mb-4 rounded-lg border border-line bg-surface-sunken px-3 py-2 text-[13px] text-ink-muted">
+          Reminders are paused for this workspace, so nothing is planned until you unpause them in{' '}
+          <Link to={`/${activeOrganizationId}/settings`} className="underline">
+            Settings
+          </Link>
+          .
+        </p>
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -189,9 +228,21 @@ export function RemindersPage() {
                         : ''}
                     </p>
                   </div>
-                  <Badge tone={rule.enabled ? 'success' : 'neutral'}>
-                    {rule.enabled ? 'On' : 'Off'}
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge tone={rule.enabled ? 'success' : 'neutral'}>
+                      {rule.enabled ? 'On' : 'Off'}
+                    </Badge>
+                    {canManage ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={toggleRule.isPending && toggleRule.variables?.id === rule.id}
+                        onClick={() => toggleRule.mutate(rule)}
+                      >
+                        {rule.enabled ? 'Turn off' : 'Turn on'}
+                      </Button>
+                    ) : null}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -258,7 +309,7 @@ export function RemindersPage() {
         </Card>
       </div>
 
-      {canManage ? (
+      {canDecide ? (
         <Card className="mt-4" title="Snooze to" description="Applies to the reminders you snooze below.">
           <Field label="Snooze until">
             {({ id }) => (

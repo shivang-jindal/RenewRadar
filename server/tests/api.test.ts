@@ -464,6 +464,113 @@ describe('the renewal review journey over HTTP', () => {
   });
 });
 
+describe('pause and resume over HTTP', () => {
+  it('pauses and resumes, with the role permission enforced', async () => {
+    const created = await agentA
+      .post(`/api/v1/${orgA()}/subscriptions`)
+      .send(
+        subscriptionInput({
+          name: 'Pause Over HTTP',
+          startDate: today,
+          nextRenewalDate: addDaysIso(today, 15),
+        }),
+      )
+      .expect(201);
+    const id = created.body.subscription.id as string;
+
+    await viewerAgent
+      .post(`/api/v1/${orgA()}/subscriptions/${id}/pause`)
+      .send({ reason: 'viewer attempt' })
+      .expect(403);
+
+    const paused = await agentA
+      .post(`/api/v1/${orgA()}/subscriptions/${id}/pause`)
+      .send({ reason: 'Trying the pause flow' })
+      .expect(200);
+    expect(paused.body.subscription.status).toBe('paused');
+
+    const resumed = await agentA.post(`/api/v1/${orgA()}/subscriptions/${id}/resume`).expect(200);
+    expect(resumed.body.subscription.status).toBe('active');
+  });
+});
+
+describe('renewal agenda and spend insights over HTTP', () => {
+  it('serves the due agenda with dated buckets', async () => {
+    const created = await agentA
+      .post(`/api/v1/${orgA()}/subscriptions`)
+      .send(
+        subscriptionInput({
+          name: 'Agenda Soon',
+          startDate: today,
+          nextRenewalDate: addDaysIso(today, 5),
+        }),
+      )
+      .expect(201);
+
+    const response = await agentA.get(`/api/v1/${orgA()}/dashboard/reminders/due`).expect(200);
+    expect(response.body.asOf).toBe(today);
+    expect(response.body.upcomingDays).toBe(30);
+    expect(response.body.laterDays).toBe(90);
+    expect(response.body.emailConfigured).toBe(false);
+    expect(response.body.note).toMatch(/cannot see whether a vendor/i);
+    const entry = response.body.upcoming.find(
+      (item: { subscriptionId: string }) => item.subscriptionId === created.body.subscription.id,
+    );
+    expect(entry.eventType).toBe('renewal');
+    expect(entry.daysUntil).toBe(5);
+  });
+
+  it('serves spend insights that never merge currencies', async () => {
+    const response = await agentA.get(`/api/v1/${orgA()}/reports/spend`).expect(200);
+    expect(response.body.currencyGroupingNotice).toMatch(/never added together/i);
+    expect(response.body.renewalForecast).toHaveLength(6);
+    expect(Array.isArray(response.body.topByCurrency)).toBe(true);
+    expect(response.body.notes.forecast).toMatch(/not a bill/i);
+  });
+
+  it('keeps both reports inside the caller tenant', async () => {
+    const aAgenda = await agentA.get(`/api/v1/${orgA()}/dashboard/reminders/due`).expect(200);
+    const aIds = new Set(
+      [...aAgenda.body.overdue, ...aAgenda.body.upcoming, ...aAgenda.body.later].map(
+        (item: { subscriptionId: string }) => item.subscriptionId,
+      ),
+    );
+    const bAgenda = await agentB.get(`/api/v1/${orgB()}/dashboard/reminders/due`).expect(200);
+    const bIds = [...bAgenda.body.overdue, ...bAgenda.body.upcoming, ...bAgenda.body.later].map(
+      (item: { subscriptionId: string }) => item.subscriptionId,
+    );
+    expect(bIds.some((id: string) => aIds.has(id))).toBe(false);
+
+    const bInsights = await agentB.get(`/api/v1/${orgB()}/reports/spend`).expect(200);
+    expect(bInsights.body).toHaveProperty('monthlyByCurrency');
+  });
+});
+
+describe('reminder rules over HTTP', () => {
+  it('creates a rule, reports the truthful email state and rejects duplicates', async () => {
+    const list = await agentA.get(`/api/v1/${orgA()}/reminder-rules`).expect(200);
+    expect(list.body.email.deliversMessages).toBe(false);
+    expect(Array.isArray(list.body.outbox)).toBe(true);
+    expect(list.body.emailConfigured).toBe(false);
+
+    await agentA
+      .post(`/api/v1/${orgA()}/reminder-rules`)
+      .send({ eventType: 'renewal', daysBefore: 21, channel: 'in_app', enabled: true })
+      .expect(201);
+
+    const duplicate = await agentA
+      .post(`/api/v1/${orgA()}/reminder-rules`)
+      .send({ eventType: 'renewal', daysBefore: 21, channel: 'in_app', enabled: true })
+      .expect(409);
+    expect(duplicate.body.error.code).toBe('CONFLICT');
+
+    await viewerAgent
+      .post(`/api/v1/${orgA()}/reminder-rules`)
+      .send({ eventType: 'trial_end', daysBefore: 1, channel: 'in_app' })
+      .expect(403);
+  });
+});
+
 describe('dashboard figures agree with the list they come from', () => {
   it('recomputes the same monthly totals, grouped by currency', async () => {
     await agentA

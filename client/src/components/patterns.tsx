@@ -111,7 +111,8 @@ export function MetricCard({
         <p className="text-[13px] font-medium text-ink-muted">{label}</p>
         {icon ? <span className="text-ink-subtle">{icon}</span> : null}
       </div>
-      <p className="tabular text-2xl font-semibold text-ink">{value}</p>
+      {/* A div, not a p: callers pass lists (per-currency amounts) as the value. */}
+      <div className="tabular text-2xl font-semibold text-ink">{value}</div>
       {trend ? (
         <p className="text-xs text-ink-muted">
           <span className={trend.value >= 0 ? 'text-[color:var(--color-success)]' : 'text-[color:var(--color-danger)]'}>

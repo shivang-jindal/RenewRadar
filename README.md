@@ -15,13 +15,16 @@
 
 - **Subscriptions**: SaaS, licenses, warranties, domains, certifications
 - **Flexible Recurrence**: Cron expressions + RRULE (RFC 5545)
-- **Multi-Currency**: 30+ currencies, automatic conversion
-- **Reminders**: Chains with escalation (email/webhook/Slack)
-- **Budgets**: Monthly/quarterly/yearly with alerts
-- **Attachments**: Invoices, contracts, receipts (stored encrypted)
-- **Import/Export**: CSV + JSON with validation
-- **Calendar + List Views**: Month/week/agenda views
-- **201 Tests**: API, domain, reminders, recurrence, money, CSV, import (all passing)
+- **Multi-Currency**: 30+ currencies, grouped and never converted without a rate source
+- **Lifecycle**: Pause/resume with reminder re-planning, keep/review/downgrade/cancel decisions
+- **Renewal Agenda**: Overdue, next 30 days and the rest of the 90-day horizon - one dated list
+- **Spend Insights**: Cadence split, per-currency ranking, six-month renewal forecast, price-change log
+- **Reminders**: In-app + email rules with quiet hours, snooze and duplicate prevention
+- **Budgets**: Monthly/yearly caps with threshold alerts, per currency
+- **Attachments**: Invoices, contracts, receipts (metadata + private storage references)
+- **Import/Export**: CSV import with preview, CSV export with formula-injection escaping
+- **Calendar + Agenda Views**: Dated renewal list with `.ics` export
+- **213 Tests**: API, domain, reminders, recurrence, money, CSV, import, insights (all passing)
 
 ---
 
@@ -120,10 +123,16 @@ server (`npm run db:seed && npm run dev`).
 | `npm run dev` | Start dev servers (client + server) |
 | `npm run build` | Production build |
 | `npm run verify` | Typecheck + Lint + Test + Build |
-| `npm test` | Unit/integration tests (201 passing) |
+| `npm test` | Unit/integration tests (213 passing) |
 | `npm run db:generate` | Generate Drizzle migrations |
 | `npm run db:migrate` | Run migrations |
 | `npm run smoke` | Smoke test against running instance |
+
+---
+
+## Documentation
+
+- [Renewal workflows](docs/RENEWAL_WORKFLOWS.md) - the status model, pause/resume, the renewal agenda and how spend insights are derived.
 
 ---
 

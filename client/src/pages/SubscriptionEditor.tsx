@@ -106,9 +106,9 @@ export function SubscriptionEditorPage() {
       renewalType: row.renewalType,
       status: row.status,
       paymentMethodLabel: row.paymentMethodLabel ?? '',
-      vendorUrl: '',
-      cancellationUrl: '',
-      notes: '',
+      vendorUrl: row.vendorUrl ?? '',
+      cancellationUrl: row.cancellationUrl ?? '',
+      notes: row.notes ?? '',
       personalOrBusiness: row.personalOrBusiness,
     });
     setHydrated(true);
@@ -331,6 +331,20 @@ export function SubscriptionEditorPage() {
               {({ id, describedBy, invalid }) => (
                 <Input id={id} aria-describedby={describedBy} invalid={invalid} value={form.paymentMethodLabel}
                   onChange={(event) => setForm({ ...form, paymentMethodLabel: event.target.value })} />
+              )}
+            </Field>
+            <Field label="Vendor website" error={errors.vendorUrl?.[0]} hint="Where you manage the plan.">
+              {({ id, describedBy, invalid }) => (
+                <Input id={id} type="url" placeholder="https://" aria-describedby={describedBy} invalid={invalid}
+                  value={form.vendorUrl}
+                  onChange={(event) => setForm({ ...form, vendorUrl: event.target.value })} />
+              )}
+            </Field>
+            <Field label="Cancellation page" error={errors.cancellationUrl?.[0]} hint="Where you would cancel it yourself.">
+              {({ id, describedBy, invalid }) => (
+                <Input id={id} type="url" placeholder="https://" aria-describedby={describedBy} invalid={invalid}
+                  value={form.cancellationUrl}
+                  onChange={(event) => setForm({ ...form, cancellationUrl: event.target.value })} />
               )}
             </Field>
           </div>

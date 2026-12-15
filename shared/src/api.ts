@@ -118,6 +118,9 @@ export interface SubscriptionListItem {
   ownerUserId: string | null;
   ownerName: string | null;
   paymentMethodLabel: string | null;
+  vendorUrl: string | null;
+  cancellationUrl: string | null;
+  notes: string | null;
   personalOrBusiness: PersonalOrBusiness;
   latestDecision: Decision | null;
   markedForReview: boolean;
@@ -407,4 +410,113 @@ export interface OrganizationSettingsView {
   defaultCancellationReminderDays: number;
   fiscalYearStartMonth: number;
   updatedAt: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Renewal agenda ("what is due")                                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One dated commitment derived from a saved subscription: the next renewal,
+ * the end of a trial, or the last day to cancel without penalty.
+ */
+export interface RenewalAgendaItem {
+  subscriptionId: string;
+  name: string;
+  vendorName: string;
+  eventType: ReminderEventType;
+  eventTypeLabel: string;
+  dueDate: string;
+  /** Signed day difference: negative when the date has already passed. */
+  daysUntil: number;
+  amountMinor: number;
+  currency: string;
+  status: SubscriptionStatus;
+}
+
+export interface RenewalAgenda {
+  asOf: string;
+  timezone: string;
+  /** Dates strictly before today. */
+  overdue: RenewalAgendaItem[];
+  /** Today through `upcomingDays`. */
+  upcoming: RenewalAgendaItem[];
+  /** The rest of the 90-day horizon. */
+  later: RenewalAgendaItem[];
+  upcomingDays: number;
+  laterDays: number;
+  note: string;
+  emailConfigured: boolean;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Spend insights                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** An amount in exactly one currency. Never summed across currencies. */
+export interface CurrencyAmount {
+  currency: string;
+  amountMinor: number;
+}
+
+export interface SpendCadenceRow {
+  intervalUnit: IntervalUnit;
+  label: string;
+  subscriptionCount: number;
+  monthlyByCurrency: CurrencyAmount[];
+}
+
+export interface SpendTopRow {
+  subscriptionId: string;
+  name: string;
+  vendorName: string;
+  amountMinor: number;
+  currency: string;
+  monthlyEquivalentMinor: number;
+  intervalLabel: string;
+  nextRenewalDate: string | null;
+}
+
+export interface SpendTopGroup {
+  currency: string;
+  items: SpendTopRow[];
+}
+
+export interface SpendForecastMonth {
+  /** `YYYY-MM`. */
+  month: string;
+  label: string;
+  renewalCount: number;
+  byCurrency: CurrencyAmount[];
+}
+
+export interface SpendPriceChange {
+  subscriptionId: string;
+  subscriptionName: string;
+  effectiveDate: string;
+  source: PriceSource;
+  note: string | null;
+  changeMinor: number;
+  changePercent: number | null;
+  direction: 'increase' | 'decrease' | 'unchanged' | 'initial';
+  currencyChanged: boolean;
+}
+
+export interface SpendInsights {
+  asOf: string;
+  timezone: string;
+  currencyGroupingNotice: string;
+  monthlyByCurrency: CurrencyAmount[];
+  annualizedByCurrency: CurrencyAmount[];
+  byCadence: SpendCadenceRow[];
+  byCategory: Array<{
+    categoryId: string | null;
+    categoryName: string;
+    colorToken: string | null;
+    monthlyByCurrency: CurrencyAmount[];
+  }>;
+  topByCurrency: SpendTopGroup[];
+  renewalForecast: SpendForecastMonth[];
+  priceChanges: SpendPriceChange[];
+  notes: { forecast: string; top: string; priceChanges: string };
 }
