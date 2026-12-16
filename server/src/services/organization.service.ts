@@ -364,7 +364,7 @@ export class OrganizationService {
     const rows = await this.db
       .select()
       .from(invitations)
-      .where(and(eq(invitations.tokenHash, sha256Hex(token)), isNull(invitations.acceptedAt)))
+      .where(and(eq(invitations.tokenHash, sha256Hex(token)), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)))
       .limit(1);
     const invitation = rows[0];
     if (!invitation) throw badRequest('This invitation link is invalid or has already been used.');
@@ -376,7 +376,7 @@ export class OrganizationService {
       const claimed = await tx
         .update(invitations)
         .set({ acceptedAt: new Date() })
-        .where(and(eq(invitations.id, invitation.id), isNull(invitations.acceptedAt)))
+        .where(and(eq(invitations.id, invitation.id), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)))
         .returning({ id: invitations.id });
       if (!claimed[0]) throw conflict('This invitation has already been used.');
 
