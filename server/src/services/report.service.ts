@@ -9,7 +9,7 @@
  * rate source is implemented, so no total ever mixes two currencies.
  */
 
-import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import type {
   DashboardSummary,
@@ -19,9 +19,13 @@ import type {
   SpendInsights,
 } from '@renewradar/shared';
 import {
+  addDaysIso,
   anchorDayOf,
   daysBetweenIso,
   groupByCurrency,
+  renewalRisk,
+  type RenewalRisk,
+  type RiskBand,
   INTERVAL_UNIT_LABELS,
   INTERVAL_UNITS,
   monthlyEquivalentMinor,
@@ -633,6 +637,186 @@ export class ReportService {
         priceChanges:
           'Only price-history rows with a previous amount are listed. A currency change alone is not shown as an increase or decrease.',
       },
+    };
+  }
+
+  /**
+   * Renewal risk score for every live, billing subscription.
+   *
+   * The score is derived in `shared/src/risk.ts` from stored facts only: dates,
+   * status, the latest decision and the latest price change. Nothing is
+   * persisted, so the score can never go stale, and every point is explained by
+   * a returned factor.
+   */
+  async renewalRiskReport(
+    organizationId: string,
+    today: string,
+    band: 'all' | RiskBand = 'all',
+  ): Promise<{
+    asOf: string;
+    summary: {
+      scored: number;
+      byBand: Record<RiskBand, number>;
+      exposureByCurrency: Array<{ currency: string; amountMinor: number }>;
+      nearestCharge: { subscriptionId: string; name: string; date: string; daysUntil: number } | null;
+    };
+    items: Array<{
+      subscriptionId: string;
+      name: string;
+      vendorName: string;
+      amountMinor: number;
+      currency: string;
+      status: string;
+      renewalType: string;
+      nextRenewalDate: string;
+      trialEndDate: string | null;
+      cancellationDeadline: string | null;
+      latestDecision: string | null;
+      risk: RenewalRisk;
+    }>;
+    method: string[];
+  }> {
+    const rows = await this.db
+      .select({
+        id: subscriptions.id,
+        name: subscriptions.name,
+        vendorName: subscriptions.vendorName,
+        amountMinor: subscriptions.amountMinor,
+        currency: subscriptions.currency,
+        status: subscriptions.status,
+        renewalType: subscriptions.renewalType,
+        nextRenewalDate: subscriptions.nextRenewalDate,
+        trialEndDate: subscriptions.trialEndDate,
+        cancellationDeadline: subscriptions.cancellationDeadline,
+      })
+      .from(subscriptions)
+      .where(
+        and(
+          eq(subscriptions.organizationId, organizationId),
+          isNull(subscriptions.archivedAt),
+          sql`${subscriptions.status} in ('active', 'trial', 'cancel_planned')`,
+        ),
+      )
+      .orderBy(asc(subscriptions.nextRenewalDate));
+
+    const decisions = await this.db
+      .select({
+        subscriptionId: subscriptionDecisions.subscriptionId,
+        decision: subscriptionDecisions.decision,
+        recordedAt: subscriptionDecisions.recordedAt,
+        reviewOn: subscriptionDecisions.reviewOn,
+      })
+      .from(subscriptionDecisions)
+      .where(eq(subscriptionDecisions.organizationId, organizationId))
+      .orderBy(desc(subscriptionDecisions.recordedAt));
+    const latestDecision = new Map<string, (typeof decisions)[number]>();
+    for (const row of decisions) {
+      if (!latestDecision.has(row.subscriptionId)) latestDecision.set(row.subscriptionId, row);
+    }
+
+    const priceRows = await this.db
+      .select({
+        subscriptionId: subscriptionPriceHistory.subscriptionId,
+        oldAmountMinor: subscriptionPriceHistory.oldAmountMinor,
+        newAmountMinor: subscriptionPriceHistory.newAmountMinor,
+        currency: subscriptionPriceHistory.currency,
+        oldCurrency: subscriptionPriceHistory.oldCurrency,
+        effectiveDate: subscriptionPriceHistory.effectiveDate,
+      })
+      .from(subscriptionPriceHistory)
+      .where(
+        and(
+          eq(subscriptionPriceHistory.organizationId, organizationId),
+          gte(subscriptionPriceHistory.effectiveDate, addDaysIso(today, -90)),
+        ),
+      )
+      .orderBy(desc(subscriptionPriceHistory.effectiveDate));
+    const latestIncrease = new Map<string, number>();
+    for (const row of priceRows) {
+      if (latestIncrease.has(row.subscriptionId)) continue;
+      if (!row.oldAmountMinor || row.oldAmountMinor <= 0) continue;
+      // A currency change alone is never an increase.
+      if (row.oldCurrency && row.oldCurrency !== row.currency) continue;
+      latestIncrease.set(
+        row.subscriptionId,
+        ((row.newAmountMinor - row.oldAmountMinor) / row.oldAmountMinor) * 100,
+      );
+    }
+
+    const byBand: Record<RiskBand, number> = { low: 0, medium: 0, high: 0, critical: 0 };
+    const exposure = new Map<string, number>();
+    const items = rows.map((row) => {
+      const decision = latestDecision.get(row.id);
+      const risk = renewalRisk({
+        status: row.status as SubscriptionStatus,
+        renewalType: row.renewalType as 'auto' | 'manual',
+        nextRenewalDate: row.nextRenewalDate,
+        trialEndDate: row.trialEndDate,
+        cancellationDeadline: row.cancellationDeadline,
+        latestDecision: decision
+          ? {
+              decision: decision.decision as Decision,
+              recordedAt: decision.recordedAt.toISOString(),
+              reviewOn: decision.reviewOn,
+            }
+          : null,
+        recentPriceIncreasePercent: latestIncrease.get(row.id) ?? null,
+        today,
+      });
+      byBand[risk.band] += 1;
+      if (risk.band === 'high' || risk.band === 'critical') {
+        exposure.set(row.currency, (exposure.get(row.currency) ?? 0) + row.amountMinor);
+      }
+      return {
+        subscriptionId: row.id,
+        name: row.name,
+        vendorName: row.vendorName,
+        amountMinor: row.amountMinor,
+        currency: row.currency,
+        status: row.status,
+        renewalType: row.renewalType,
+        nextRenewalDate: row.nextRenewalDate,
+        trialEndDate: row.trialEndDate,
+        cancellationDeadline: row.cancellationDeadline,
+        latestDecision: decision?.decision ?? null,
+        risk,
+      };
+    });
+
+    const sorted = items.sort(
+      (a, b) =>
+        b.risk.score - a.risk.score ||
+        a.nextRenewalDate.localeCompare(b.nextRenewalDate) ||
+        a.name.localeCompare(b.name),
+    );
+    const nearest = rows
+      .filter((row) => row.nextRenewalDate >= today)
+      .sort((a, b) => a.nextRenewalDate.localeCompare(b.nextRenewalDate))[0];
+
+    return {
+      asOf: today,
+      summary: {
+        scored: items.length,
+        byBand,
+        exposureByCurrency: [...exposure.entries()]
+          .map(([currency, amountMinor]) => ({ currency, amountMinor }))
+          .sort((a, b) => a.currency.localeCompare(b.currency)),
+        nearestCharge: nearest
+          ? {
+              subscriptionId: nearest.id,
+              name: nearest.name,
+              date: nearest.nextRenewalDate,
+              daysUntil: daysBetweenIso(today, nearest.nextRenewalDate),
+            }
+          : null,
+      },
+      items: band === 'all' ? sorted : sorted.filter((item) => item.risk.band === band),
+      method: [
+        'Points come from stored facts: days to the next charge, trial end, cancellation deadline, the latest decision, a price increase in the last 90 days and a planned-but-unconfirmed cancellation.',
+        'Bands: 0-19 low, 20-39 medium, 40-69 high, 70-100 critical. The score is capped at 100.',
+        'Exposure groups the amount of high and critical subscriptions per currency. It is what could be charged, not what was charged.',
+        'The score is a planning aid. RenewRadar cannot see the vendor’s billing system, so it does not predict whether a charge will happen.',
+      ],
     };
   }
 

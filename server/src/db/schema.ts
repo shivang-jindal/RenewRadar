@@ -305,6 +305,42 @@ export const subscriptionDecisions = pgTable(
   ],
 );
 
+/**
+ * Cancel-before-charge checklist progress.
+ *
+ * The checklist itself is DERIVED from each subscription's next charge date and
+ * the shared task template; only a person's status change is stored, keyed by
+ * (subscription, charge cycle, task). A row with `pending` is never stored -
+ * pending deletes the row - so an untouched checklist has no rows at all.
+ */
+export const cancellationChecklistItems = pgTable(
+  'cancellation_checklist_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    subscriptionId: uuid('subscription_id')
+      .notNull()
+      .references(() => subscriptions.id, { onDelete: 'cascade' }),
+    /** The charge date this checklist belongs to. */
+    cycleDate: isoDate('cycle_date').notNull(),
+    taskKey: text('task_key').notNull(),
+    status: text('status').notNull(),
+    note: text('note'),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
+  },
+  (table) => [
+    uniqueIndex('cancellation_items_sub_cycle_task_idx').on(
+      table.subscriptionId,
+      table.cycleDate,
+      table.taskKey,
+    ),
+    index('cancellation_items_org_cycle_idx').on(table.organizationId, table.cycleDate),
+  ],
+);
+
 export const budgets = pgTable(
   'budgets',
   {
@@ -701,6 +737,7 @@ export type Category = typeof categories.$inferSelect;
 export type Subscription = typeof subscriptions.$inferSelect;
 export type SubscriptionPriceHistory = typeof subscriptionPriceHistory.$inferSelect;
 export type SubscriptionDecision = typeof subscriptionDecisions.$inferSelect;
+export type CancellationChecklistItem = typeof cancellationChecklistItems.$inferSelect;
 export type Budget = typeof budgets.$inferSelect;
 export type ReminderRule = typeof reminderRules.$inferSelect;
 export type ReminderLog = typeof reminderLogs.$inferSelect;

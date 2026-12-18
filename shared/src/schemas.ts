@@ -10,6 +10,8 @@ import { z } from 'zod';
 import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
   BUDGET_PERIODS,
+  CANCELLATION_TASK_KEYS,
+  CANCELLATION_TASK_STATUSES,
   CATEGORY_COLOR_TOKENS,
   DECISIONS,
   DEFAULT_PAGE_SIZE,
@@ -422,6 +424,26 @@ export const calendarQuerySchema = z.object({
   ownerUserId: uuid.optional(),
   status: z.enum(['all', ...SUBSCRIPTION_STATUSES]).default('all'),
   eventType: z.enum(['all', ...REMINDER_EVENT_TYPES]).default('all'),
+});
+
+/* -------------------------------------------------------------------------- */
+/* Renewal safety                                                             */
+/* -------------------------------------------------------------------------- */
+
+export const renewalRiskQuerySchema = z.object({
+  band: z.enum(['all', 'low', 'medium', 'high', 'critical']).default('all'),
+});
+
+export const cancellationChecklistQuerySchema = z.object({
+  horizonDays: z.coerce.number().int().min(1).max(180).default(45),
+});
+
+export const cancellationChecklistItemSchema = z.object({
+  subscriptionId: uuid,
+  cycleDate: isoDate,
+  taskKey: z.enum(CANCELLATION_TASK_KEYS),
+  status: z.enum(CANCELLATION_TASK_STATUSES),
+  note: z.string().trim().max(500).nullable().optional(),
 });
 
 /* -------------------------------------------------------------------------- */

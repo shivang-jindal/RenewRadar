@@ -23,6 +23,7 @@ import { AuditService } from './services/audit.service.js';
 import { AuthService } from './services/auth.service.js';
 import { BudgetService } from './services/budget.service.js';
 import { CalendarService } from './services/calendar.service.js';
+import { CancellationService } from './services/cancellation.service.js';
 import { CategoryService } from './services/category.service.js';
 import { EmailService } from './services/email.service.js';
 import { ExportService } from './services/export.service.js';
@@ -44,6 +45,7 @@ export interface Services {
   subscriptions: SubscriptionService;
   budgets: BudgetService;
   calendar: CalendarService;
+  cancellations: CancellationService;
   reminders: ReminderService;
   reports: ReportService;
   imports: ImportService;
@@ -73,6 +75,7 @@ export function createServices(options: {
   const subscriptions = new SubscriptionService(db, audit);
   const budgets = new BudgetService(db, audit);
   const calendar = new CalendarService(db);
+  const cancellations = new CancellationService(db, audit);
   const reminders = new ReminderService(db);
   const reports = new ReportService(db);
   const imports = new ImportService(db, audit);
@@ -103,6 +106,7 @@ export function createServices(options: {
     subscriptions,
     budgets,
     calendar,
+    cancellations,
     reminders,
     reports,
     imports,

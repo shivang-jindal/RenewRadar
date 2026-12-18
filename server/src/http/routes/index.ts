@@ -11,6 +11,7 @@ import { asyncHandler, requireAuth, requireAuthenticated, requireOrganization } 
 import { authRouter } from './auth.js';
 import { budgetRouter } from './budget.js';
 import { calendarRouter } from './calendar.js';
+import { cancellationRouter } from './cancellation.js';
 import { categoryRouter } from './category.js';
 import { dashboardRouter } from './dashboard.js';
 import { exportRouter } from './export.js';
@@ -60,6 +61,7 @@ export function createApiRouter(services: Services): Router {
   organizationScoped.use('/categories', categoryRouter(services));
   organizationScoped.use('/budgets', budgetRouter(services));
   organizationScoped.use('/calendar', calendarRouter(services));
+  organizationScoped.use('/cancellation-checklist', cancellationRouter(services));
   organizationScoped.use('/reminder-rules', reminderRouter(services));
   organizationScoped.use('/imports', importRouter(services));
   organizationScoped.use('/exports', exportRouter(services));

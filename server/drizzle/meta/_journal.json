@@ -8,6 +8,13 @@
       "when": 1792318528173,
       "tag": "0000_oval_patriot",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797615327351,
+      "tag": "0001_breezy_thor_girl",
+      "breakpoints": true
     }
   ]
 }

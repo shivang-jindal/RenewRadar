@@ -33,6 +33,11 @@ const NAV: NavItem[] = [
     icon: <Icon path="M3.5 5.5h13v11h-13zM3.5 8.5h13M6.5 3.5v3M13.5 3.5v3" />,
   },
   {
+    to: '/renewal-safety',
+    label: 'Renewal safety',
+    icon: <Icon path="M10 3 4 5.5v4c0 3.6 2.4 6.7 6 7.5 3.6-.8 6-3.9 6-7.5v-4zM10 7v4M10 13.5h.01" />,
+  },
+  {
     to: '/insights',
     label: 'Insights',
     icon: <Icon path="M3 15.5 7.5 11l3 3 6.5-6.5M13.5 7.5H17V11" />,

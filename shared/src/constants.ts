@@ -166,6 +166,71 @@ export const PRICE_SOURCES = ['manual', 'csv_import', 'integration'] as const;
 export type PriceSource = (typeof PRICE_SOURCES)[number];
 
 /* -------------------------------------------------------------------------- */
+/* Renewal risk                                                                */
+/* -------------------------------------------------------------------------- */
+
+export const RISK_BANDS = ['low', 'medium', 'high', 'critical'] as const;
+export type RiskBand = (typeof RISK_BANDS)[number];
+
+export const RISK_BAND_LABELS: Record<RiskBand, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  critical: 'Critical',
+};
+
+/* -------------------------------------------------------------------------- */
+/* Cancel-before-charge checklist                                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Steps that make up a "cancel before the next charge" checklist. `offsetDays`
+ * is relative to the charge date (negative = before it).
+ */
+export const CANCELLATION_TASK_TEMPLATE = [
+  {
+    key: 'check_notice',
+    offsetDays: -14,
+    label: 'Check the notice period and any early-termination fee',
+    detail: 'Read the contract or account page. Some vendors require 30+ days notice.',
+  },
+  {
+    key: 'decide',
+    offsetDays: -10,
+    label: 'Decide: keep, downgrade or cancel',
+    detail: 'Record the decision on the subscription so the log explains what happens next.',
+  },
+  {
+    key: 'request_cancel',
+    offsetDays: -7,
+    label: 'Request cancellation from the vendor',
+    detail: 'Use the cancellation link or email support. Keep the request reference.',
+  },
+  {
+    key: 'confirm_cancel',
+    offsetDays: -3,
+    label: 'Save the vendor’s written cancellation confirmation',
+    detail: 'An email or account screenshot is what proves the cancellation if you are still charged.',
+  },
+  {
+    key: 'verify_charge',
+    offsetDays: 0,
+    label: 'Check the statement: was the renewal charge taken?',
+    detail: 'If a charge appeared after confirmation, dispute it with the vendor and the card issuer.',
+  },
+] as const;
+
+export type CancellationTaskKey = (typeof CANCELLATION_TASK_TEMPLATE)[number]['key'];
+
+export const CANCELLATION_TASK_KEYS = CANCELLATION_TASK_TEMPLATE.map((task) => task.key) as [
+  CancellationTaskKey,
+  ...CancellationTaskKey[],
+];
+
+export const CANCELLATION_TASK_STATUSES = ['pending', 'done', 'skipped'] as const;
+export type CancellationTaskStatus = (typeof CANCELLATION_TASK_STATUSES)[number];
+
+/* -------------------------------------------------------------------------- */
 /* Reminders                                                                   */
 /* -------------------------------------------------------------------------- */
 

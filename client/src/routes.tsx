@@ -17,6 +17,7 @@ import { LoginPage } from './pages/Login';
 import { NotFoundPage } from './pages/NotFound';
 import { RemindersDuePage } from './pages/RemindersDue';
 import { RemindersPage } from './pages/Reminders';
+import { RenewalSafetyPage } from './pages/RenewalSafety';
 import { SettingsPage } from './pages/Settings';
 import { SubscriptionDetailPage } from './pages/SubscriptionDetail';
 import { SubscriptionEditorPage } from './pages/SubscriptionEditor';
@@ -92,6 +93,7 @@ function OrganizationLayout() {
         <Route path="subscriptions/:subscriptionId" element={<SubscriptionDetailPage />} />
         <Route path="subscriptions/:subscriptionId/edit" element={<SubscriptionEditorPage />} />
         <Route path="calendar" element={<CalendarPage />} />
+        <Route path="renewal-safety" element={<RenewalSafetyPage />} />
         <Route path="insights" element={<InsightsPage />} />
         <Route path="reminders" element={<RemindersPage />} />
         <Route path="reminders/due" element={<RemindersDuePage />} />
