@@ -1,0 +1,7 @@
+﻿{
+  "hosting": {
+    "target": "renewradar",
+    "public": "client/dist",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"]
+  }
+}

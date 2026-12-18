@@ -1,0 +1,9 @@
+﻿{
+  "targets": {
+    "nexhub-github": {
+      "hosting": {
+        "renewradar": ["renewradar-nex"]
+      }
+    }
+  }
+}
