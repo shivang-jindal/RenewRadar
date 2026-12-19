@@ -12,3 +12,4 @@ test-results/
 .codex-test-temp/
 .DS_Store
 Thumbs.db
+.firebase/
