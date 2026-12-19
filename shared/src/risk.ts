@@ -46,8 +46,13 @@ export function renewalRisk(input: RenewalRiskInput): RenewalRisk {
     if (points > 0) factors.push({ code, label, points, detail });
   };
 
+  // Paused and cancelled subscriptions do not bill, so an imminent or passed
+  // renewal date is not a risk for them.
+  const billsOnSchedule = input.status !== 'paused' && input.status !== 'cancelled';
   const daysToRenewal = daysBetweenIso(input.today, input.nextRenewalDate);
-  if (daysToRenewal < 0) {
+  if (!billsOnSchedule) {
+    // No renewal factors for a subscription that is not billing.
+  } else if (daysToRenewal < 0) {
     add(
       'renewal_passed',
       'Renewal date has passed',

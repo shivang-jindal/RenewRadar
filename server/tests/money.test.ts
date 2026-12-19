@@ -101,6 +101,11 @@ describe('money: exact rational proration', () => {
     expect(prorateMinor(0, 1, 7)).toBe(0);
   });
 
+  it('keeps the sign of a negative denominator', () => {
+    expect(prorateMinor(100, 1, -2)).toBe(-50);
+    expect(prorateMinor(-100, 1, -2)).toBe(50);
+  });
+
   it('refuses an unusable factor', () => {
     expect(() => prorateMinor(100, 1, 0)).toThrow(RangeError);
     expect(() => prorateMinor(100, 1.5, 3)).toThrow(RangeError);

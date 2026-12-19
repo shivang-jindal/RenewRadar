@@ -88,6 +88,17 @@ describe('renewal risk score (pure)', () => {
     expect(risk.band).toBe('medium');
   });
 
+  it('does not flag renewals for paused or cancelled subscriptions', () => {
+    for (const status of ['paused', 'cancelled'] as const) {
+      const risk = renewalRisk({ ...base, status, nextRenewalDate: addDaysIso(today, 2) });
+      expect(risk.factors.map((factor) => factor.code)).not.toContain('charge_imminent');
+      expect(risk.score).toBe(0);
+    }
+    // A renewal date in the past is not "overdue" when the subscription is not billing.
+    const cancelled = renewalRisk({ ...base, status: 'cancelled', nextRenewalDate: addDaysIso(today, -10) });
+    expect(cancelled.factors.map((factor) => factor.code)).not.toContain('renewal_passed');
+  });
+
   it('adds trial conversion, an open decision, a missed deadline and a price rise', () => {
     const risk = renewalRisk({
       ...base,

@@ -148,11 +148,13 @@ export function prorateMinor(minor: number, numerator: number, denominator: numb
     throw new RangeError(`Invalid proration factor: ${numerator}/${denominator}`);
   }
   const product = minor * numerator;
-  const negative = product < 0;
+  // The denominator's sign matters too: 100 / -2 is -50, not 50.
+  const negative = (product < 0) !== (denominator < 0);
   const magnitude = Math.abs(product);
-  const quotient = Math.floor(magnitude / Math.abs(denominator));
-  const remainder = magnitude - quotient * Math.abs(denominator);
-  const rounded = remainder * 2 >= Math.abs(denominator) ? quotient + 1 : quotient;
+  const divisor = Math.abs(denominator);
+  const quotient = Math.floor(magnitude / divisor);
+  const remainder = magnitude - quotient * divisor;
+  const rounded = remainder * 2 >= divisor ? quotient + 1 : quotient;
   return negative ? -rounded : rounded;
 }
 
