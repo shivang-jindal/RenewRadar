@@ -520,6 +520,20 @@ describe('renewal agenda and spend insights over HTTP', () => {
     expect(entry.daysUntil).toBe(5);
   });
 
+  it('exports the same agenda as spreadsheet-safe CSV', async () => {
+    const agenda = await agentA.get(`/api/v1/${orgA()}/dashboard/reminders/due`).expect(200);
+    const expectedRows =
+      agenda.body.overdue.length + agenda.body.upcoming.length + agenda.body.later.length;
+
+    const response = await agentA.get(`/api/v1/${orgA()}/dashboard/reminders/due.csv`).expect(200);
+    expect(response.headers['content-type']).toContain('text/csv');
+    expect(response.headers['content-disposition']).toContain('renewal-agenda-');
+    const lines = response.text.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+    expect(lines[0]).toBe('section,due_date,days_until,event,subscription,vendor,status,amount_minor,currency');
+    expect(lines).toHaveLength(expectedRows + 1);
+    expect(response.text).toContain('Agenda Soon');
+  });
+
   it('serves spend insights that never merge currencies', async () => {
     const response = await agentA.get(`/api/v1/${orgA()}/reports/spend`).expect(200);
     expect(response.body.currencyGroupingNotice).toMatch(/never added together/i);

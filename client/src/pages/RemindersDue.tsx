@@ -22,6 +22,7 @@ import { formatDate, formatMoney } from '../lib/format';
 import { useSession } from '../lib/session';
 import {
   Badge,
+  buttonClass,
   Card,
   EmptyState,
   ErrorState,
@@ -85,18 +86,27 @@ export function RemindersDuePage() {
             : 'Loading…'
         }
         actions={
-          <div>
-            <label htmlFor="due-event" className="mb-1 block text-meta font-medium text-ink-muted">
-              Event
-            </label>
-            <Select id="due-event" value={eventType} onChange={(event) => setEventType(event.target.value)}>
-              <option value="all">All events</option>
-              {REMINDER_EVENT_TYPES.map((value) => (
-                <option key={value} value={value}>
-                  {REMINDER_EVENT_LABELS[value]}
-                </option>
-              ))}
-            </Select>
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label htmlFor="due-event" className="mb-1 block text-meta font-medium text-ink-muted">
+                Event
+              </label>
+              <Select id="due-event" value={eventType} onChange={(event) => setEventType(event.target.value)}>
+                <option value="all">All events</option>
+                {REMINDER_EVENT_TYPES.map((value) => (
+                  <option key={value} value={value}>
+                    {REMINDER_EVENT_LABELS[value]}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <a
+              className={buttonClass('secondary')}
+              href={`/api/v1/${activeOrganizationId}/dashboard/reminders/due.csv`}
+              download
+            >
+              Export CSV
+            </a>
           </div>
         }
       />

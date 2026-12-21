@@ -1,10 +1,22 @@
 import { Router } from 'express';
 
-import { dashboardQuerySchema } from '@renewradar/shared';
+import { dashboardQuerySchema, toCsv } from '@renewradar/shared';
 
 import type { Services } from '../../container.js';
 import { asyncHandler } from '../middleware.js';
 import { validate } from '../validate.js';
+
+const AGENDA_CSV_HEADER = [
+  'section',
+  'due_date',
+  'days_until',
+  'event',
+  'subscription',
+  'vendor',
+  'status',
+  'amount_minor',
+  'currency',
+];
 
 export function dashboardRouter(services: Services): Router {
   // mergeParams keeps `:organizationId` visible to route-level validation.
@@ -53,6 +65,45 @@ export function dashboardRouter(services: Services): Router {
 
       const agenda = await services.reports.dueAgenda(req.organization!.id, today);
       res.json({ ...agenda, emailConfigured: services.emailAdapter.deliversMessages });
+    }),
+  );
+
+  /**
+   * The same agenda as a spreadsheet download. Section, due date and signed
+   * day count are kept so an overdue row cannot be mistaken for an upcoming
+   * one once it leaves the app; `toCsv` neutralises formula-leading cells.
+   */
+  router.get(
+    '/reminders/due.csv',
+    asyncHandler(async (req, res) => {
+      const settings = await services.reminders.settings(req.organization!.id);
+      const today = new Intl.DateTimeFormat('en-CA', {
+        timeZone: settings.timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date());
+
+      const agenda = await services.reports.dueAgenda(req.organization!.id, today);
+      const rows = [
+        ...agenda.overdue.map((item) => ['overdue', item] as const),
+        ...agenda.upcoming.map((item) => ['upcoming', item] as const),
+        ...agenda.later.map((item) => ['later', item] as const),
+      ].map(([section, item]) => [
+        section,
+        item.dueDate,
+        item.daysUntil,
+        item.eventType,
+        item.name,
+        item.vendorName,
+        item.status,
+        item.amountMinor,
+        item.currency,
+      ]);
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="renewal-agenda-${today}.csv"`);
+      res.send(toCsv(rows, AGENDA_CSV_HEADER));
     }),
   );
 

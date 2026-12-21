@@ -17,7 +17,7 @@
 - **Flexible Recurrence**: Cron expressions + RRULE (RFC 5545)
 - **Multi-Currency**: 30+ currencies, grouped and never converted without a rate source
 - **Lifecycle**: Pause/resume with reminder re-planning, keep/review/downgrade/cancel decisions
-- **Renewal Agenda**: Overdue, next 30 days and the rest of the 90-day horizon - one dated list
+- **Renewal Agenda**: Overdue, next 30 days and the rest of the 90-day horizon - one dated list, downloadable as CSV
 - **Renewal Risk**: A 0-100 score per subscription from stored facts (charge proximity, trial conversion, open decisions, missed deadlines, price rises) with every factor explained
 - **Cancel Before Charge**: A five-step checklist per upcoming auto-renewal, ticked steps stored per charge cycle, and an `.ics` export of the pending steps
 - **Spend Insights**: Cadence split, per-currency ranking, six-month renewal forecast, price-change log
@@ -26,7 +26,7 @@
 - **Attachments**: Invoices, contracts, receipts (metadata + private storage references)
 - **Import/Export**: CSV import with preview, CSV export with formula-injection escaping
 - **Calendar + Agenda Views**: Dated renewal list with `.ics` export
-- **223 Tests**: API, domain, reminders, recurrence, money, CSV, import, insights, renewal safety (all passing)
+- **228 Tests**: API, domain, reminders, recurrence, money, CSV, import, insights, renewal safety (all passing)
 
 ---
 
