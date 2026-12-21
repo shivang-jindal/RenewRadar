@@ -125,6 +125,20 @@ export function parseToMinor(input: string | number, currency: string): number |
   return negative ? -minor : minor;
 }
 
+/**
+ * Parse a user-entered amount into positive integer minor units.
+ *
+ * Thin wrapper over `parseToMinor` for form input: thousands separators are
+ * accepted, and an empty, zero, negative or non-numeric value returns null so
+ * the caller can show one field error. Never goes through a binary float.
+ */
+export function parsePositiveMinor(input: string, currency: string): number | null {
+  const cleaned = input.trim().replace(/,/g, '');
+  if (cleaned === '') return null;
+  const minor = parseToMinor(cleaned, currency);
+  return minor === null || minor <= 0 ? null : minor;
+}
+
 /** Render integer minor units as a major-unit decimal string, e.g. `123456` USD -> `1234.56`. */
 export function formatMinorAsDecimal(minor: number, currency: string): string {
   const exponent = currencyExponent(currency);

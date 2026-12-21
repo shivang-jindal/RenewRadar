@@ -11,6 +11,7 @@ import {
 } from '@renewradar/shared';
 
 import { api, ApiError } from '../lib/api';
+import { parsePositiveMinor } from '@renewradar/shared';
 import { formatMoney } from '../lib/format';
 import { usePermission, useSession } from '../lib/session';
 import {
@@ -54,12 +55,11 @@ export function BudgetsPage() {
   });
 
   const create = useMutation({
-    mutationFn: () => {
-      const cleaned = amount.trim().replace(/,/g, '');
+    mutationFn: (amountMinor: number) => {
       return api.post(`/${activeOrganizationId}/budgets`, {
         name: name.trim(),
         categoryId: categoryId || null,
-        amountMinor: Math.round(Number(cleaned) * 100),
+        amountMinor,
         currency,
         period,
       });
@@ -155,11 +155,12 @@ export function BudgetsPage() {
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
-              if (!/^\d+(\.\d{1,2})?$/.test(amount.trim().replace(/,/g, ''))) {
-                setAmountError('Enter an amount such as 250.00.');
+              const amountMinor = parsePositiveMinor(amount, currency);
+              if (amountMinor === null) {
+                setAmountError(`Enter a positive amount in ${currency}, such as 250.00.`);
                 return;
               }
-              create.mutate();
+              create.mutate(amountMinor);
             }}
           >
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

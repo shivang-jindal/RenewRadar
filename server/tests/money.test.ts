@@ -20,6 +20,7 @@ import {
   groupByCurrency,
   isSupportedCurrency,
   monthlyEquivalentMinor,
+  parsePositiveMinor,
   parseToMinor,
   priceDelta,
   prorateMinor,
@@ -247,5 +248,20 @@ describe('currency allowlist', () => {
   it('rejects something that is not a currency', () => {
     expect(isSupportedCurrency('XYZ')).toBe(false);
     expect(isSupportedCurrency('US')).toBe(false);
+  });
+});
+
+describe('positive amount input', () => {
+  it('honours the currency exponent instead of assuming two decimals', () => {
+    expect(parsePositiveMinor('1000', 'JPY')).toBe(1000);
+    expect(parsePositiveMinor('1.234', 'KWD')).toBe(1234);
+    expect(parsePositiveMinor('1234.50', 'USD')).toBe(123450);
+    expect(parsePositiveMinor('1,234.50', 'USD')).toBe(123450);
+  });
+
+  it('rejects empty, zero, negative and non-numeric values', () => {
+    for (const value of ['', '   ', '0', '0.00', '-5', 'abc']) {
+      expect(parsePositiveMinor(value, 'USD')).toBeNull();
+    }
   });
 });
